@@ -218,3 +218,59 @@ code paths, and the second is what writes the map. The boot log is the test.
    route is **2.59x** the straight line, so it arrives the long way round
    rather than from where the player last saw it. Neither is a defect. Both
    are now facts to tune against instead of guesses.
+
+---
+
+## Built a third time, 2026-11-28, and this time there is a tool
+
+Chris, after `docs/FINDINGS-THE-DIM-AND-THE-INSTRUMENT-THAT-COULD-NOT-SEE-IT.md`
+reported that the dim pass had saved the map headless five times:
+
+> *"Rebuild nav first"*
+
+**`Tools/build_navigation.ps1`** is the thing the X11 closure condition asked
+for: one script that builds navigation and then proves it from a running game
+instead of from the commandlet. It encodes the three traps above rather than
+leaving them in prose - the `AsyncLoadLock` ini override, the fact that
+`0/1 packages were resaved` reads 0 on success, and that `IsNavigationBuilt`
+is a false green. It refuses to run while an editor is open, hashes the .umap
+before and after, fails if the file comes back byte-identical, and then boots
+`-game` and reads `ReportThreatReachability`.
+
+```
+build_navigation: delta = 605740 bytes
+LogLLK: LLKSweeper_0 can reach the keeper: 10965 cm of path over 4850 cm
+  straight (2.26x), 65.3 s at 168 cm/s.
+build_navigation: OK - navigation is built and the game can see it.
+```
+
+Committed in the same minute it was built, for the reason this document gives.
+`LLK automation passed: LLK`, and the route lighting committed earlier that
+day was read back out of the saved map afterwards at 3.0 cd, so the nav build
+did not disturb it.
+
+**The machine got much slower, and nobody chose that.** Against 2026-11-21:
+
+| | 2026-11-21 | 2026-11-28 |
+| --- | --- | --- |
+| path | 7,145 cm | **10,965 cm** |
+| straight line | 2,758 cm | **4,850 cm** |
+| detour | 2.59x | 2.26x |
+| time to arrive | 42.5 s | **65.3 s** |
+
+The detour ratio actually improved. What grew is the straight line itself -
+from 28 m to 49 m - because the building grew: an exterior, two lots, a second
+mall level and a crossing deck went in between those two dates. **The Sweeper
+now needs sixty-five seconds to reach the keeper from where it spawns**, and
+this document had already filed 42.5 s as possibly *"far too slow to ever
+matter"*. It is half again slower now. That is a balance judgment for Chris,
+and `docs/FEAR-AND-LIGHT.md` is the relevant reading: a threat that cannot
+arrive is not the unpredictable condition, it is the absent one.
+
+**X11 is still open.** This closes its second half - navigation can now be
+built and proven in one command - and not its first. Every map-saving tool in
+`Tools/` still strips the tiles, nothing yet rebuilds them as its last step,
+and `Tools/run_editor_python.ps1` still refuses map-writing scripts without
+`-AllowUnsafeMapSave` precisely because of that. The honest discipline remains
+what this document said in November: build navigation last, with nothing else
+touching the map.
