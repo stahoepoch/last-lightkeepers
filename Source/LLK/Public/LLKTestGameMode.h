@@ -121,6 +121,23 @@ protected:
 
 	void ReportThreatReachability();
 
+	/**
+	 * Every WindowWalker in the map, and whether light would wake it.
+	 *
+	 * **A measurement, deliberately not a claim about a chase.** It asks
+	 * `LLKPerception::Notice` the same question the pawn asks every tick,
+	 * once, at detectability 1 - *if the keeper raised a full lantern where
+	 * they are standing, would this figure wake?* - so a headless boot can
+	 * report the authored ranges meeting the real floor plan, walls
+	 * included, without anybody pretending to have watched one walk.
+	 *
+	 * The sibling of `ReportThreatReachability`, and it exists for the same
+	 * reason: this family needs no navmesh, so the Sweeper's report says
+	 * nothing about it and a map with a stripped navmesh would look empty of
+	 * threats while twenty-seven figures stood in it.
+	 */
+	void ReportWindowWalkers();
+
 protected:
 	// ------------------------------------------------- M2.3, the storm outside
 	/**

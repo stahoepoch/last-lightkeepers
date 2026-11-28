@@ -38,6 +38,11 @@
 #include "Loot/LLKInteractorComponent.h"
 #include "TimerManager.h"
 #include "Harness/LLKMapReadiness.h"
+#include "Enemies/LLKWindowWalker.h"
+#include "Enemies/LLKEnemyRosterSubsystem.h"
+#include "Enemies/LLKPerception.h"
+#include "Enemies/LLKVisibility.h"
+#include "Data/LLKEnemyDef.h"
 #include "Harness/LLKStoreFloorBuilder.h"
 #include "UI/LLKDebugHUD.h"
 #include "UObject/ConstructorHelpers.h"
@@ -426,6 +431,9 @@ void ALLKTestGameMode::BeginPlay()
 		World->GetTimerManager().SetTimerForNextTick(
 			FTimerDelegate::CreateUObject(
 				this, &ALLKTestGameMode::ReportThreatReachability));
+		World->GetTimerManager().SetTimerForNextTick(
+			FTimerDelegate::CreateUObject(
+				this, &ALLKTestGameMode::ReportWindowWalkers));
 		// Next tick like its siblings, not inline: level actors are not all
 		// spawned yet at this point, and an inline count would report zero
 		// pushables in a map that has them.
@@ -1201,5 +1209,111 @@ void ALLKTestGameMode::ApplyStormStage()
 	{
 		Sky->SetIntensity(HarnessSkyIntensity * Dim);
 		Sky->SetLightColor(SkyColour);
+	}
+}
+
+void ALLKTestGameMode::ReportWindowWalkers()
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr)
+	{
+		return;
+	}
+
+	const APlayerController* PC = World->GetFirstPlayerController();
+	const APawn* Keeper = PC != nullptr ? PC->GetPawn() : nullptr;
+	if (Keeper == nullptr)
+	{
+		// Not a finding, for the same reason `ReportThreatReachability`
+		// gives: every menu map and dedicated-server boot would look broken.
+		return;
+	}
+
+	TArray<ALLKWindowWalker*> Walkers;
+	for (TActorIterator<ALLKWindowWalker> It(World); It; ++It)
+	{
+		Walkers.Add(*It);
+	}
+	if (Walkers.Num() == 0)
+	{
+		return;
+	}
+
+	const ULLKEnemyRosterSubsystem* Roster =
+		World->GetSubsystem<ULLKEnemyRosterSubsystem>();
+	const FLLKEnemyDef* Def = Roster != nullptr
+		? Roster->FindFamily(ELLKEnemyFamily::WindowWalkers) : nullptr;
+	if (Def == nullptr)
+	{
+		// **The instrument before the verdict**, the rule this project keeps
+		// relearning: with no row every figure is inert for a reason that has
+		// nothing to do with where it stands, and reporting them as out of
+		// range would be a measurement of the wrong thing.
+		UE_LOG(LogLLK, Warning,
+			TEXT("%d WindowWalker(s) in %s and NO WindowWalkers row in the "
+				 "roster. None of them can wake. This is not a report about "
+				 "range - nothing can be asked. Run Tools/import_data.py."),
+			Walkers.Num(), *World->GetMapName());
+		return;
+	}
+
+	const FVector KeeperAt = Keeper->GetActorLocation();
+	const FLLKWorldVisibility Visibility(World, Keeper);
+
+	// Detectability 1: a full lantern, raised where the keeper is standing.
+	// The worst case on purpose, so the answer is about the floor plan and
+	// the authored ranges rather than about how bright it happens to be at
+	// the spawn point on this particular boot.
+	FLLKPerceivedKeeper Lit;
+	Lit.Position = KeeperAt;
+	Lit.Detectability = 1.f;
+
+	int32 WouldWake = 0;
+	int32 BlockedByGeometry = 0;
+	float NearestCm = TNumericLimits<float>::Max();
+
+	for (const ALLKWindowWalker* Walker : Walkers)
+	{
+		const FVector At = Walker->GetActorLocation();
+		const float Cm = FVector::Dist(At, KeeperAt);
+		NearestCm = FMath::Min(NearestCm, Cm);
+
+		FLLKPerceiver Perceiver;
+		Perceiver.Position = At;
+		Perceiver.Facing = Walker->GetActorForwardVector();
+
+		const FLLKNotice Notice =
+			LLKPerception::Notice(*Def, Perceiver, Lit, &Visibility);
+		if (Notice.bNoticed)
+		{
+			++WouldWake;
+		}
+		else if (Notice.Sense != ELLKNoticeSense::None)
+		{
+			// In range, and something is in the way. Counted separately
+			// because "the authored range does not reach" and "a rack is
+			// between them" are different facts about the floor, and the
+			// second one is the authored counterplay working.
+			++BlockedByGeometry;
+		}
+	}
+
+	UE_LOG(LogLLK, Log,
+		TEXT("%d WindowWalker(s) in %s. Nearest is %.0f cm from the keeper; ")
+		TEXT("wakeRange %.0f studs is %.0f cm. With a full lantern raised at ")
+		TEXT("the keeper's position, %d would wake and %d are in range but ")
+		TEXT("behind something. They need no navmesh."),
+		Walkers.Num(), *World->GetMapName(), NearestCm,
+		Def->WakeRange.Get(0.f),
+		LLKUnits::DistanceFromStuds(Def->WakeRange.Get(0.f)),
+		WouldWake, BlockedByGeometry);
+
+	if (WouldWake == 0 && BlockedByGeometry == 0)
+	{
+		UE_LOG(LogLLK, Log,
+			TEXT("No WindowWalker is within wakeRange of where the keeper "
+				 "starts. That is a placement fact, not a defect: these are "
+				 "furniture until the keeper walks into the department "
+				 "carrying a light."));
 	}
 }
