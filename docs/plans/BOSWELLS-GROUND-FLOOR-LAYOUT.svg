@@ -13,7 +13,7 @@
 
   <!-- back of house strip -->
   <rect x="60" y="102" width="870" height="57" fill="#b9bdb8"/>
-  <text x="495" y="137" text-anchor="middle" font-size="13" fill="#2f2f2f" letter-spacing="2">BACK OF HOUSE — STOCKROOM / OFFICES</text>
+  <text x="330" y="137" text-anchor="middle" font-size="13" fill="#2f2f2f" letter-spacing="2">BACK OF HOUSE — STOCKROOM / OFFICES</text>
   <!-- north wall, with the 8 m dock opening -->
   <rect x="60" y="98" width="395" height="5" fill="#2f2f2f"/>
   <rect x="535" y="98" width="395" height="5" fill="#2f2f2f"/>
@@ -63,7 +63,7 @@
     <rect x="405" y="163" width="180" height="477"/>
     <rect x="60"  y="320" width="870" height="100"/>
   </g>
-  <text x="495" y="612" text-anchor="middle" font-size="11" fill="#6a665c" letter-spacing="2">MAIN AISLE 18 m</text>
+  <text x="495" y="558" text-anchor="middle" font-size="11" fill="#6a665c" letter-spacing="2">MAIN AISLE 18 m</text>
   <text x="140" y="375" font-size="11" fill="#6a665c" letter-spacing="2">CROSS AISLE 10 m</text>
 
   <!-- atrium and escalators -->
@@ -96,5 +96,6 @@
   <text x="556" y="38" font-size="11" fill="#c4552f">player start (400, 3340)</text>
 
   <!-- key -->
-  <text x="60" y="688" font-size="11" fill="#6a665c">Boswell's ground floor, proposed — 1 px = 10 cm, 87 × 48 m of sales floor. Department fills are the carpet hues from b3dc935, lightened to read on paper. Dashed orange: the player walks the store backwards.</text>
+  <text x="60" y="682" font-size="11" fill="#6a665c">Boswell's ground floor, proposed — 1 px = 10 cm, 87 × 48 m of sales floor. Department fills are the carpet hues from b3dc935,</text>
+  <text x="60" y="695" font-size="11" fill="#6a665c">lightened to read on paper. Dashed orange is the player's route: in at the goods door, out through the grille — the store backwards.</text>
 </svg>
