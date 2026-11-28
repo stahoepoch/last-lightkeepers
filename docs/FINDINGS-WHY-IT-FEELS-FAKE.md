@@ -257,3 +257,19 @@ shot from the car park. If Chris has a memory of Boscov's at night that is
 better evidence than anything I found, and it should go in `docs/` as a note.
 
 **Nobody has played the fix**, because there is no fix yet.
+
+---
+
+**Answered 2026-11-28: Chris said "Dim the 41."** Step 1 is done and measured
+in `docs/FINDINGS-THE-DIM-AND-THE-INSTRUMENT-THAT-COULD-NOT-SEE-IT.md`. Three
+corrections this document needs:
+
+- **It was 31 emitting fixtures, not 41.** The WING runs alternate live and
+  dead and the family averages hid it, so the building's dead-light count is
+  **37**, not 27.
+- **The four poses in section 2 could not see the change.** The main egress
+  run lies along x = 0 and both ground poses stand 12 to 21 m off that axis.
+  Measured from inside the aisle the dim is real: mean −19%, p90 −26%.
+- **The sky light was missing from the census here too**, because its
+  intensity is not in candela. Directly tested, it contributes nothing to the
+  interior - but no audit in this project had ever counted it.
