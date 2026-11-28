@@ -174,3 +174,29 @@ Building mannequins does not fix the Sweeper; it makes the Sweeper stop being
 the only thing in the building that can threaten anyone.
 
 **Nobody has played any of this.**
+
+---
+
+## Correction, 2026-11-28, later the same day
+
+**Section 3's count of 0 mannequins is wrong. It is 2.**
+
+That census searched actor *labels* for "mannequin", "dummy", "display
+form", "bust" and "torso". The two figures that exist are labelled
+`BSW_JUNIORS_DRESS_FIGURE_1` and `_4`, so none of those words matched.
+Searching by **mesh** found them immediately, both using masters
+`SM_BSW_Juniors_DisplayA` / `DisplayB`, which were authored, imported, and
+then placed once each in a building with thirty-six designed apparel
+fixtures.
+
+It is the same mistake as judging a dimmed circuit from four cameras
+pointed at the wrong wall: a correct measurement of the wrong variable.
+
+Section 3's conclusion stands - two figures in a store this size is the
+same defect at a different decimal place, and the apparel floor still had
+nobody wearing anything - but the number was not 0 and section 1's claim
+that *"the thing that is missing is not the design"* was truer than this
+document knew: the **mesh** was not missing either.
+
+Twenty-seven more forms now stand on the apparel floor. See
+`docs/FINDINGS-THE-MANNEQUINS-WERE-ALREADY-MODELLED-AND-PLACED-TWICE.md`.
