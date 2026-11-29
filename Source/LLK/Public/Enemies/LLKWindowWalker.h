@@ -54,16 +54,30 @@
 #include "LLKWindowWalker.generated.h"
 
 class ULLKVitalsComponent;
+class USoundAttenuation;
+class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
 
 /**
  * Row 16's cue, for whatever plays it.
  *
- * Fires on the frame the telegraph begins, on the server. The sound is
- * `Content/` and Chris's alone (row 41), so this is the seam that waits for
- * it - matching `FLLKSweeperTelegraph` exactly, so there is one pattern
- * rather than two.
+ * Fires on the frame the telegraph begins, on the server. Still a delegate,
+ * because a Blueprint or a subtitle track may want the same moment.
+ *
+ * **This one is now also played.** The comment here said the sound was
+ * `Content/` and Chris's alone under row 41, *"so this is the seam that waits
+ * for it"* - and it waited, with `window-walker-wake-v1.wav` sitting rendered
+ * and committed in `assets/audio/` the whole time. The wait was not really
+ * row 41: `assets/MANIFEST.md` said the next step was to upload the cue and
+ * *"swap them into the rigs"*, which is a Roblox instruction in a project
+ * that moved to Unreal on 2026-10-27, so the step could never be taken.
+ *
+ * A hostile machine that wakes in silence also breaks the rule at the top of
+ * `data/enemies.json` - *"Every enemy must telegraph with sound before sight
+ * - that is an accessibility requirement, not polish."* Chris, 2026-11-29:
+ * *"all robots are hostile, they are programmed to do their job."* A thing
+ * that is always hostile has to announce itself every time.
  */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLLKWindowWalkerCue, FVector, Position);
 
@@ -105,8 +119,20 @@ public:
 
 #if WITH_DEV_AUTOMATION_TESTS
 	void SetMindForTest(const FLLKWindowWalkerMind& InMind) { Mind = InMind; }
+	USoundBase* GetWakeCueForTest() const { return WakeCueSound; }
+	USoundAttenuation* GetCueAttenuationForTest() const { return CueAttenuation; }
 	void SetDefForTest(const FLLKEnemyDef& InDef) { Def = InDef; bHasDef = true; }
 #endif
+
+	/**
+	 * Everyone hears the mannequin wake. Server decides, clients play.
+	 *
+	 * Unreliable on purpose, exactly as `ALLKSweeper::MulticastPlayCue` is: a
+	 * cue that arrives late is worse than one that is dropped, because the
+	 * warning's whole value is that it comes *before* the thing it warns about.
+	 */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayWakeCue(FVector_NetQuantize CueLocation);
 
 protected:
 	/** Measures the world into `FLLKWindowWalkerSenses`. Concludes nothing. */
@@ -152,6 +178,26 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "LLK|Presentation")
 	TObjectPtr<UStaticMeshComponent> Form;
+
+	/**
+	 * *"Stillness breaking"* - silence, then a dry crack and a rigid creak.
+	 * `assets/MANIFEST.md` names the mechanism; it shares none with the
+	 * Sweeper's grain crowd, which is the point of the per-enemy rule.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Presentation")
+	TObjectPtr<USoundBase> WakeCueSound;
+
+	/**
+	 * Heard as far as it can wake, and no further.
+	 *
+	 * `wakeRange` is 32 studs, so full volume to there and a fade over the
+	 * next 12 - the same shape `ALLKSweeper::CueAttenuation` uses, with this
+	 * family's own range in it. Deliberately shorter than the Sweeper's 38:
+	 * a body cracking is a local sound, and a mannequin you can hear from
+	 * across the floor stops being a thing you discover by walking near it.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Presentation")
+	TObjectPtr<USoundAttenuation> CueAttenuation;
 
 	UPROPERTY()
 	TObjectPtr<ULLKVitalsComponent> Target;

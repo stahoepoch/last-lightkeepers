@@ -1,4 +1,8 @@
 #include "Enemies/LLKWindowWalker.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
+#include "UObject/ConstructorHelpers.h"
 
 #include "Characters/LLKVitalsComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -40,6 +44,44 @@ ALLKWindowWalker::ALLKWindowWalker()
 	// pawn that then follows it around. This pawn does not path, so it would
 	// not have noticed - but every Sweeper sharing the floor would have.
 	Form->SetCanEverAffectNavigation(false);
+
+	// Heard as far as it wakes. See the header for why this is 32 and not the
+	// Sweeper's 38: a body cracking is a local sound.
+	CueAttenuation = CreateDefaultSubobject<USoundAttenuation>(
+		TEXT("WindowWalkerCueAttenuation"));
+	CueAttenuation->Attenuation.bAttenuate = true;
+	CueAttenuation->Attenuation.bSpatialize = true;
+	CueAttenuation->Attenuation.DistanceAlgorithm =
+		EAttenuationDistanceModel::Logarithmic;
+	CueAttenuation->Attenuation.AttenuationShape = EAttenuationShape::Sphere;
+	CueAttenuation->Attenuation.AttenuationShapeExtents =
+		FVector(LLKUnits::DistanceFromStuds(32.f), 0.f, 0.f);
+	CueAttenuation->Attenuation.FalloffDistance =
+		LLKUnits::DistanceFromStuds(12.f);
+
+	// There is no fallback ping here, and that is deliberate. The Sweeper
+	// keeps one because it had nothing else for months; this family's cue
+	// exists, and a missing reference should be a silent, findable hole
+	// rather than a tone that makes the encounter look finished.
+	const ConstructorHelpers::FObjectFinder<USoundBase> WakeCue(
+		TEXT("/Game/Audio/WindowWalker/window-walker-wake-v1."
+			"window-walker-wake-v1"));
+	if (WakeCue.Succeeded())
+	{
+		WakeCueSound = WakeCue.Object;
+	}
+}
+
+void ALLKWindowWalker::MulticastPlayWakeCue_Implementation(
+	const FVector_NetQuantize CueLocation)
+{
+	if (WakeCueSound == nullptr || CueAttenuation == nullptr)
+	{
+		return;
+	}
+	UGameplayStatics::PlaySoundAtLocation(
+		this, WakeCueSound, CueLocation, GetActorRotation(), 1.f, 1.f,
+		0.f, CueAttenuation, nullptr, this);
 }
 
 bool ALLKWindowWalker::HasEnemyAuthority() const
@@ -271,12 +313,23 @@ void ALLKWindowWalker::Act(const FLLKWindowWalkerStep& Step)
 	{
 		UE_LOG(LogLLK, Verbose, TEXT("%s woke and is announcing itself."), *GetName());
 		OnTelegraph.Broadcast(GetActorLocation());
+		// The announcement itself, not just the seam for one. Row 16 and the
+		// accessibility rule at the top of `data/enemies.json`.
+		MulticastPlayWakeCue(GetActorLocation());
 	}
 
 	if (Step.bStilled)
 	{
 		UE_LOG(LogLLK, Verbose, TEXT("%s lost the light and stopped."), *GetName());
 		OnStilled.Broadcast(GetActorLocation());
+		// **Still silent, and this is the remaining hole.** The header calls
+		// this the important cue - it is the player's only confirmation that
+		// hooding the lantern worked - and there is no asset for it.
+		// `make_cues.py` renders seven cues and none of them is a machine
+		// becoming furniture again. Pitching the wake cue down would be the
+		// one thing that script refuses on principle ("pitch-shifting one
+		// sample does not satisfy that"), so this waits for a real render
+		// rather than faking one.
 	}
 
 	if (Step.Move == ELLKWindowWalkerMove::Light)

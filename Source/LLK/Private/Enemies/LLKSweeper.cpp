@@ -84,6 +84,8 @@ ALLKSweeper::ALLKSweeper()
 		TEXT("/Game/LLK/Materials/MI_LLK_LanternCore_Working.MI_LLK_LanternCore_Working"));
 	const ConstructorHelpers::FObjectFinder<USoundBase> TemporaryCue(
 		TEXT("/Engine/EngineSounds/1kSineTonePing.1kSineTonePing"));
+	const ConstructorHelpers::FObjectFinder<USoundBase> TelegraphCue(
+		TEXT("/Game/Audio/Sweeper/sweeper-telegraph-v1.sweeper-telegraph-v1"));
 	const ConstructorHelpers::FObjectFinder<USoundBase> StockStartedCue(
 		TEXT("/Game/Audio/Sweeper/sweeper-stock-started-v1.sweeper-stock-started-v1"));
 	const ConstructorHelpers::FObjectFinder<USoundBase> StockInterruptedCue(
@@ -179,6 +181,10 @@ ALLKSweeper::ALLKSweeper()
 	if (TemporaryCue.Succeeded())
 	{
 		TemporaryCueSound = TemporaryCue.Object;
+	}
+	if (TelegraphCue.Succeeded())
+	{
+		TelegraphCueSound = TelegraphCue.Object;
 	}
 	if (StockStartedCue.Succeeded())
 	{
@@ -931,8 +937,13 @@ void ALLKSweeper::MulticastPlayCue_Implementation(
 	switch (Cue)
 	{
 	case ELLKSweeperCue::Telegraph:
+		// Pitch 1.0, unlike the fallback's 0.36. That number existed to drag
+		// a 1 kHz test tone down into something that did not sound like a
+		// test tone; the rendered cue is already at the pitch it was designed
+		// at, and re-pitching it would smear the grain rate that IS the cue.
+		CueSound = TelegraphCueSound != nullptr ? TelegraphCueSound : TemporaryCueSound;
 		Volume = 0.32f;
-		Pitch = 0.36f;
+		Pitch = TelegraphCueSound != nullptr ? 1.f : 0.36f;
 		break;
 	case ELLKSweeperCue::StockStarted:
 		CueSound = StockStartedCueSound != nullptr ? StockStartedCueSound : TemporaryCueSound;

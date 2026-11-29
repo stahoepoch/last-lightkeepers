@@ -183,10 +183,42 @@ The Glimmer one is the one that mattered: the handoff gives the player two
 seconds to go dark, and a single hit cannot say *you have time, and it is
 running out.* Accelerating ticks can.
 
-**Not yet uploaded.** These have no `rbxassetid` because nothing has been
-uploaded — that is an account action and Chris's to take. Upload, then record
-the ids in the Shipping table above and swap them into the rigs. Until then the
-rigs correctly still carry the placeholder.
+**Imported into Unreal 2026-11-29, and the instruction that used to be here
+was the reason they were not.** This paragraph read: *"Not yet uploaded. These
+have no `rbxassetid` because nothing has been uploaded — that is an account
+action and Chris's to take. Upload, then record the ids in the Shipping table
+above and swap them into the rigs."*
+
+There are no rigs and no `rbxassetid` in a UE5 build. Row 1 moved this project
+to Steam and PC on 2026-10-27, so the next step after rendering these cues
+pointed at a platform the project had already left, and it could never be
+taken. Three Sweeper stock cues were imported later by hand; the other seven
+sat in this folder, rendered and licence-clean, while `ALLKWindowWalker`
+broadcast a telegraph delegate to no subscriber and `ALLKSweeper` played
+`/Engine/EngineSounds/1kSineTonePing`.
+
+`Tools/import_enemy_cues.py` imports all seven, asserts each one loads as a
+mono `USoundWave`, and refuses a partial import. `LLK.Enemies.Telegraphs`
+then asserts the two enemies that exist in engine resolve their own cue, that
+neither is the engine ping, and that they do not share one sound.
+
+| Cue | Content path | Played by |
+| --- | --- | --- |
+| `sweeper-telegraph-v1` | `/Game/Audio/Sweeper/` | `ALLKSweeper::MulticastPlayCue` |
+| `window-walker-wake-v1` | `/Game/Audio/WindowWalker/` | `ALLKWindowWalker::MulticastPlayWakeCue` |
+| `stocker-telegraph-v1` | `/Game/Audio/Stocker/` | *no actor yet* |
+| `glimmer-scan-v1` | `/Game/Audio/Glimmer/` | *no actor yet* |
+| `ficus-wake-v1` | `/Game/Audio/Ficus/` | *no actor yet* |
+| `warden-approach-v1` | `/Game/Audio/Warden/` | *no actor yet* |
+| `extraction-siren-v1` | `/Game/Audio/Run/` | *row 85 proposes no extraction* |
+
+**One cue is still missing and it is the one that matters most to the player.**
+`ALLKWindowWalker::OnStilled` fires when a keeper hoods their lantern and the
+mannequin becomes furniture mid-stride — the moment the player *caused on
+purpose* — and there is no sound for it. `make_cues.py` renders seven cues and
+none of them is a machine stopping. Pitching the wake cue down is the one
+shortcut that script refuses by design, so this wants a real render: silence
+breaking is a crack, and silence returning is not the same event backwards.
 
 ## Audio still to make
 
