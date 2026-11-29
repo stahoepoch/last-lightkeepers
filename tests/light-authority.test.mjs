@@ -205,6 +205,44 @@ check(
     + "lantern's. GetGameplayRadiusCm is what that sentence means",
 );
 
+// ---- lightning: the one amendment, held to its limits -------------------
+//
+// Chris, 2026-11-28: "lightning flashes DO make the player visible to
+// enemies." That amends the locked rule in docs/FIXTURE-LIGHT-CONTRACT.md
+// ("only the keeper's lantern joins LLKLightField"), and only narrowly. Each
+// limit is one line that a later edit could quietly widen, so each is a grep.
+{
+  const contract = read("docs", "FIXTURE-LIGHT-CONTRACT.md");
+  const flashBlock = (storm.match(/IsFlashWindow\(\)\)[\s\S]*?Sources\.Add\(Flash\);/) || [""])[0];
+
+  check(
+    "the light field adds lightning only inside the flash window",
+    /Lightning != nullptr && Lightning->IsFlashWindow\(\)/.test(storm) && flashBlock.length > 0,
+    "the surge, the stutter and the brownout are fixture light. Only the flash makes a keeper visible",
+  );
+  check(
+    "and a flash source is detectability only: intensity 0",
+    /Flash\.Intensity\s*=\s*0\.f;/.test(flashBlock),
+    "the brightness sums skip a zero-intensity source, which is what keeps a "
+      + "flash from making relics legible or giving the Warden a brightest position",
+  );
+  check(
+    "and its detectability is the authored, clamped flash value",
+    /Flash\.Detectability\s*=\s*FMath::Clamp\(StormRules\.FlashDetectability, 0\.f, 1\.f\);/.test(flashBlock),
+  );
+  check(
+    "and nothing else in the light field is a fixture",
+    !/ALight|TActorIterator<ALight>|LLK_Mains|LLK_StormFlash/.test(storm),
+    "a mains fixture in GetLitLightSources would be the lure the contract forbids",
+  );
+  check(
+    "the contract records the amendment, scoped to flashes",
+    /AMENDED 2026-11-28/.test(contract) && /flash window/i.test(contract)
+      && /detectability only/i.test(contract),
+    "a locked rule changed in code but not in its document is two rules",
+  );
+}
+
 // ---- the dial and the sputter: perception reads the smoothed value -----
 //
 // Chris, 2026-11-28: "perception uses the smoothed value, not each flicker

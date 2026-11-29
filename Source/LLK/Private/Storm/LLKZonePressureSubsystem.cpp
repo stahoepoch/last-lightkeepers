@@ -5,6 +5,7 @@
 #include "LLKGameState.h"
 #include "Lantern/LLKLanternComponent.h"
 #include "Lantern/LLKLanternLightComponent.h"
+#include "Storm/LLKLightningSubsystem.h"
 
 namespace
 {
@@ -365,6 +366,43 @@ TArray<FLLKLightSource> ULLKZonePressureSubsystem::GetLitLightSources() const
 		// before levels existed.
 		Source.Detectability = Light->GetActiveLevel().Detectability;
 		Sources.Add(Source);
+	}
+
+	// **Lightning: the one amendment to "only the lantern joins the field".**
+	// Chris, 2026-11-28: "lightning flashes DO make the player visible to
+	// enemies." `docs/FIXTURE-LIGHT-CONTRACT.md` records the amendment and
+	// its limits, and `tests/light-authority.test.mjs` holds them:
+	//
+	//   - the FLASH window only, via `IsFlashWindow` - never the surge, the
+	//     stutter or the brownout, which are fixture light like any other;
+	//   - one source on each registered keeper, lit lantern or not, because
+	//     it is the keeper the flash shows;
+	//   - Intensity 0, so it is DETECTABILITY ONLY. The brightness sums skip
+	//     any source at 0, so a flash cannot make a relic legible, cannot
+	//     give the Warden a brightest position, and cannot move accrual.
+	if (const UWorld* World = GetWorld())
+	{
+		const ULLKLightningSubsystem* Lightning = World->GetSubsystem<ULLKLightningSubsystem>();
+		if (Lightning != nullptr && Lightning->IsFlashWindow())
+		{
+			const FLLKLightningRules& StormRules = Lightning->GetRules();
+			for (const TWeakObjectPtr<ULLKLanternComponent>& Weak : Lanterns)
+			{
+				const ULLKLanternComponent* Lantern = Weak.Get();
+				const AActor* Keeper = Lantern != nullptr ? Lantern->GetOwner() : nullptr;
+				if (Keeper == nullptr)
+				{
+					continue;
+				}
+
+				FLLKLightSource Flash;
+				Flash.Position = Keeper->GetActorLocation();
+				Flash.Intensity = 0.f;
+				Flash.RadiusCm = StormRules.FlashRadiusCm;
+				Flash.Detectability = FMath::Clamp(StormRules.FlashDetectability, 0.f, 1.f);
+				Sources.Add(Flash);
+			}
+		}
 	}
 
 	return Sources;

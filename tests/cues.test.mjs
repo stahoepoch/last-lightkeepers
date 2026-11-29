@@ -67,6 +67,13 @@ const check = (name, condition, detail) => {
 // checked. Remove an entry the moment something binds it — the test enforces
 // that, so the list cannot rot quietly.
 const SILENT = {
+  OnStormPowerStateChanged:
+    "The lightning skeleton's state change (2026-11-28). Its consequences are " +
+    "already applied directly - the power subsystem's circuits and the flash " +
+    "window perception reads - so nothing NEEDS it to be heard. The listener " +
+    "it is for is sound: thunder after the flash, the buzz of the surge, the " +
+    "stutter's relay clicks, none of which exist in Content/Audio yet. Bind it " +
+    "when they do.",
   OnPowerChanged:
     "The mains coming on. Nothing binds it yet and the honest reason is a " +
     "hole worth naming rather than hiding: the obvious subscriber is the " +
