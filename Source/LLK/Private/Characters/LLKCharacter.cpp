@@ -436,6 +436,34 @@ void ALLKCharacter::OnLanternPossessionChanged(bool bHasLantern)
 		bHasLantern ? TEXT("is carrying") : TEXT("is not carrying"));
 }
 
+void ALLKCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+
+	// **A snap, deliberately, not an ease.** LanternAnchor - the gameplay
+	// light position - is a child of this camera, so easing the camera would
+	// put a cosmetic curve into the position the light field judges for the
+	// length of the ease, which is the exact bug `tests/light-authority`
+	// exists for. The crouch was already a snap (the capsule centre drops at
+	// once), so this only makes the snap land at the right height.
+	if (FirstPersonCamera != nullptr)
+	{
+		FirstPersonCamera->SetRelativeLocation(
+			FVector(0.f, 0.f, LLKLanternFeel::KeeperCrouchedCameraRelativeZCm));
+	}
+}
+
+void ALLKCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+
+	if (FirstPersonCamera != nullptr)
+	{
+		FirstPersonCamera->SetRelativeLocation(
+			FVector(0.f, 0.f, LLKLanternFeel::KeeperCameraRelativeZCm));
+	}
+}
+
 void ALLKCharacter::OnLanternVisualStateChanged(bool bIsOn, ELLKLanternChangeReason Reason)
 {
 	// Cosmetic only. The gameplay field is still owned by LanternLight and

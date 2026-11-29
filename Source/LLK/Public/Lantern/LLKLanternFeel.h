@@ -274,19 +274,29 @@ namespace LLKLanternFeel
 	 * adult eye was 152, so he looked straight out over the tops of all of
 	 * them and nothing on the floor was a wall.
 	 *
-	 * **Everything here is one scale factor applied to those old defaults**,
+	 * **The capsule is one scale factor applied to those old defaults**,
 	 * so the proportions that worked are preserved and only the size moves.
-	 * `KeeperScale` is the single number to change; the rest follow, and the
-	 * eye is COMPUTED rather than re-authored, because the header below used
-	 * to warn that two copies of it "stop agreeing the day a capsule
+	 * `KeeperHeightCm` is the single number to change; the rest follow, and
+	 * the eye is COMPUTED rather than re-authored, because the header below
+	 * used to warn that two copies of it "stop agreeing the day a capsule
 	 * changes" - and the capsule has now changed.
+	 *
+	 * **The eye is a ratio of stature, not a scaled adult camera.** Chris,
+	 * 2026-11-28: the keeper is a true nine-year-old, 134 cm, eye about 124.
+	 * Scaling the adult camera put the eye at 86% of stature; a child's is
+	 * about 93%, so `KeeperEyeFractionOfStature` sets the eye and the camera
+	 * offset is what it leaves above the capsule centre. Standing: half
+	 * height 67.0, camera +57.6, eye 124.6. Crouched: half height 30.5,
+	 * camera +26.2, eye 56.6.
 	 */
 	LLK_API extern const float KeeperScale;
 	LLK_API extern const float KeeperHeightCm;
 	LLK_API extern const float KeeperCapsuleHalfHeightCm;
 	LLK_API extern const float KeeperCapsuleRadiusCm;
 	LLK_API extern const float KeeperCrouchedHalfHeightCm;
+	LLK_API extern const float KeeperEyeFractionOfStature;
 	LLK_API extern const float KeeperCameraRelativeZCm;
+	LLK_API extern const float KeeperCrouchedCameraRelativeZCm;
 
 	LLK_API extern const float KeeperEyeHeightCm;
 
@@ -325,8 +335,8 @@ namespace LLKLanternFeel
 	 * anywhere in the building, standing, crouched or on top of the counter.
 	 *
 	 * So: the camera's authored relative height, added to the capsule, and
-	 * nothing else. It is right crouched as well as standing, because the
-	 * capsule's centre moves and this offset does not. It reads the authored
+	 * nothing else. Crouched, pass `bCrouched`: the capsule's centre moves
+	 * AND the camera offset shrinks. It reads the authored
 	 * CONSTANT rather than the camera component's world transform, so no
 	 * sway, dip or feel value can reach a gameplay decision through it -
 	 * the same reason `GameplayLightPosition` refuses the camera.
@@ -334,8 +344,14 @@ namespace LLKLanternFeel
 	 * Measured from the floor this returns exactly `KeeperEyeHeightCm`, and
 	 * `LLK.Lantern.Feel` asserts that, which is what makes the two
 	 * constants' relationship a thing that cannot drift again.
+	 *
+	 * `bCrouched` (2026-11-28): a crouched capsule's centre is lower AND its
+	 * camera offset is smaller, because the character now moves its camera
+	 * to `KeeperCrouchedCameraRelativeZCm` while crouched. Callers that know
+	 * the keeper is crouched pass it; the default is the standing eye, which
+	 * is what every caller assumed before.
 	 */
-	LLK_API FVector KeeperEyeWorldPosition(const FVector& CapsuleLocation);
+	LLK_API FVector KeeperEyeWorldPosition(const FVector& CapsuleLocation, bool bCrouched = false);
 
 	/**
 	 * Advances the cosmetic filter by one frame.

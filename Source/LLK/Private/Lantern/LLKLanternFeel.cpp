@@ -2,29 +2,52 @@
 
 namespace LLKLanternFeel
 {
-	// 88cm capsule half-height plus the camera's authored 64cm. See the header
-	// for why this is the only declaration of it in the project.
-	// The adult the keeper used to be, kept as the reference the scale is
-	// taken from rather than deleted: capsule 88 half-height, 34 radius,
+	// The adult the keeper used to be, kept as the reference the capsule is
+	// scaled from rather than deleted: capsule 88 half-height, 34 radius,
 	// crouched 40, camera +64, eye 152. Those were Unreal's defaults plus one
 	// authored camera offset, and every cover fixture on the children's floor
 	// was measured against them.
 	//
-	// 145cm is a boy of about eleven. One number; everything else follows.
-	const float KeeperHeightCm = 145.f;
+	// **134 cm is a true nine-year-old** - Chris's call, 2026-11-28, which
+	// locks DECISIONS row 90. One number; everything else follows.
+	const float KeeperHeightCm = 134.f;
 	const float KeeperScale = KeeperHeightCm / 176.f;
 
+	// The body is still the adult capsule scaled, so the proportions that
+	// worked for cover and crouch are kept and only the size moves.
 	const float KeeperCapsuleHalfHeightCm = 88.f * KeeperScale;
 	const float KeeperCapsuleRadiusCm = 34.f * KeeperScale;
 	const float KeeperCrouchedHalfHeightCm = 40.f * KeeperScale;
-	const float KeeperCameraRelativeZCm = 64.f * KeeperScale;
+
+	// **The eye is NOT scaled from the adult camera, and that was the bug.**
+	// Scaling the adult's +64 put the eye at (88 + 64) / 176 = 86.4% of
+	// stature - a figure with a forehead a fifth of his height. A child's
+	// eye sits at about 0.93 of stature
+	// (`docs/FINDINGS-AT-NINE-YOU-CANNOT-SEE-OVER-THE-RACKS.md`), so the
+	// 145 cm keeper's real eye was 135, not 125, and a 134 cm keeper's is
+	// 124.6. Chris, 2026-11-28: fix the formula, not just the height.
+	const float KeeperEyeFractionOfStature = 0.93f;
+
+	// The camera is what the eye ratio leaves after the capsule: the eye
+	// from the feet, less the half-height the capsule centre already sits
+	// at. Derived, so the eye below and the camera the character builds are
+	// the same number by construction.
+	const float KeeperCameraRelativeZCm =
+		KeeperHeightCm * KeeperEyeFractionOfStature - KeeperCapsuleHalfHeightCm;
+
+	// Crouched, the same ratio applied to the crouched capsule. Before
+	// 2026-11-28 the camera kept its standing offset when the capsule
+	// shrank, which put a crouched keeper's eye 20 cm above the top of his
+	// own crouched capsule - he could see over cover that hid his body.
+	const float KeeperCrouchedCameraRelativeZCm =
+		2.f * KeeperCrouchedHalfHeightCm * KeeperEyeFractionOfStature
+		- KeeperCrouchedHalfHeightCm;
 
 	// DERIVED, not authored. The old comment on this constant warned that two
 	// copies of it "stop agreeing the day a capsule changes, and the one that
 	// would be noticed last is the one that decides what enemies hunt." The
-	// capsule has now changed, so the warning is answered by construction:
-	// there is no 152 to forget to update, because there is no literal here
-	// at all.
+	// capsule has now changed twice, so the warning is answered by
+	// construction: there is no literal here at all.
 	const float KeeperEyeHeightCm =
 		KeeperCapsuleHalfHeightCm + KeeperCameraRelativeZCm;
 
@@ -70,8 +93,16 @@ namespace LLKLanternFeel
 		return CapsuleLocation + FVector(0.f, 0.f, Finite(EyeHeightCm));
 	}
 
-	FVector KeeperEyeWorldPosition(const FVector& CapsuleLocation)
+	FVector KeeperEyeWorldPosition(const FVector& CapsuleLocation, bool bCrouched)
 	{
+		if (bCrouched)
+		{
+			// The crouched capsule's centre with the crouched camera's
+			// offset - the pair the character actually builds when crouched.
+			return CapsuleLocation
+				+ FVector(0.f, 0.f, Finite(KeeperCrouchedCameraRelativeZCm));
+		}
+
 		// The camera's authored offset from the capsule centre - NOT
 		// KeeperEyeHeightCm, which is measured from the feet and would add
 		// the half-height a second time. The header carries the measurement

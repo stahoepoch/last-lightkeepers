@@ -2,8 +2,8 @@
 //
 // **This is the verb the store was already shaped for.** `LLKStoreFloorPlan`
 // authors counters at `CounterHeightStuds = 3.2` (89.6 cm) and shelves at
-// `ShelfHeightStuds = 6` (168 cm). The keeper is 145 cm tall with their eye at
-// 125 cm. Nobody designed those three numbers as a puzzle and together they
+// `ShelfHeightStuds = 6` (168 cm). The keeper is 134 cm tall with their eye at
+// 124.6 cm (2026-11-28; it was 145 and 125.2). Nobody designed those three numbers as a puzzle and together they
 // are one: **a counter is something you can get on top of and a shelf is not**,
 // everywhere in Boswell's, in geometry that is already placed.
 //
@@ -14,10 +14,10 @@
 // **The rule a player learns in one attempt: you can climb onto what you can
 // see the top of.** The ceiling is the keeper's own eye height, and that is a
 // derivation rather than a number - `LLKLanternFeel` computes the eye from the
-// capsule and the camera offset, both of which come from the single authored
-// 145 cm, so a keeper rescale carries this with it. Against the floor plan:
+// authored 134 cm stature and its eye ratio, so a keeper rescale carries this
+// with it. Against the floor plan:
 //
-//   - a counter at 89.6 cm is well under the 125 cm eye - **climbable**
+//   - a counter at 89.6 cm is well under the 124.6 cm eye - **climbable**
 //   - a shelf at 168 cm is far over it - **not**, and the answer to a shelf
 //     is to push something to the foot of it and climb that instead
 //
@@ -73,7 +73,7 @@ namespace LLKClimbFeel
 	 * The highest surface this keeper can get onto, in cm above their feet.
 	 *
 	 * Their eye height, derived from the capsule and camera offset rather
-	 * than restated, so the 145 cm authored keeper remains the only place a
+	 * than restated, so the 134 cm authored keeper remains the only place a
 	 * body measurement lives.
 	 */
 	inline float MaxLedgeHeightCm()

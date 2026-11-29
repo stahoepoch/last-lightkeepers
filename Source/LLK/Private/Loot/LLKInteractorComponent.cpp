@@ -1,4 +1,6 @@
 #include "Loot/LLKInteractorComponent.h"
+
+#include "GameFramework/Character.h"
 #include "Lantern/LLKLanternFeel.h"
 #include "Lantern/LLKLanternPickup.h"
 
@@ -403,8 +405,14 @@ ALLKLanternPickup* ULLKInteractorComponent::ResolveLanternPickup() const
 	// 189 cm away vertically against a 150 cm reach. E could not have
 	// worked anywhere. Measured 2026-11-15, after the census printed the
 	// pickup's real height.
-	const FVector Eye =
-		LLKLanternFeel::KeeperEyeWorldPosition(Pawn->GetActorLocation());
+	//
+	// Crouched counts (2026-11-28): the camera now drops with the crouched
+	// capsule, so the reach has to start from the same eye the player sees
+	// from or a crouched keeper would aim at one thing and reach from 31 cm
+	// above it.
+	const ACharacter* Body = Cast<ACharacter>(Pawn);
+	const FVector Eye = LLKLanternFeel::KeeperEyeWorldPosition(
+		Pawn->GetActorLocation(), Body != nullptr && Body->bIsCrouched);
 
 	// GetBaseAimRotation, not the actor's forward: the pawn turns with the
 	// controller in yaw only, and a child reaching for something on the

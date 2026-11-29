@@ -139,11 +139,10 @@ check(
   const shelf = num(PLAN, "ShelfHeightStuds");
   const height = num(LANTERN, "KeeperHeightCm");
 
-  // Eye = capsule half-height + camera offset, both scaled from the one
-  // authored keeper height. Recomputed here rather than read, so this
-  // notices a change to any of the three.
-  const scale = height / 176;
-  const eye = (88 + 64) * scale;
+  // Eye = stature x the eye ratio (2026-11-28; it was a scaled adult camera
+  // before). Recomputed here rather than read, so this notices a change to
+  // either number.
+  const eye = height * num(LANTERN, "KeeperEyeFractionOfStature");
 
   check(
     `the authored numbers are readable (counter ${counter}, shelf ${shelf} studs, keeper ${height} cm)`,

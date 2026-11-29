@@ -72,8 +72,13 @@ FVector ULLKLanternLightComponent::GetGameplayLightLocation() const
 		return GetComponentLocation();
 	}
 
-	return LLKLanternFeel::GameplayLightPosition(
-		Owner->GetActorLocation(), LLKLanternFeel::KeeperEyeHeightCm);
+	// The keeper's eye from the capsule CENTRE. This passed
+	// `GameplayLightPosition(GetActorLocation(), KeeperEyeHeightCm)` until
+	// 2026-11-28 - the same feet-relative-height-on-a-centre double count
+	// LLKLanternFeel.h records fixing at three other call sites on
+	// 2026-11-15. Reached only by a light with no attach parent, which no
+	// keeper builds, so it never decided anything; fixed so it cannot.
+	return LLKLanternFeel::KeeperEyeWorldPosition(Owner->GetActorLocation());
 }
 
 void ULLKLanternLightComponent::TickFeel(float DeltaSeconds)

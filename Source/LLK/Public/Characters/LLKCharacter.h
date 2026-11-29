@@ -578,6 +578,16 @@ protected:
 	 */
 	float LanternPresentationSeconds = 0.f;
 
+	// ---- crouch camera (2026-11-28) ---------------------------------------
+	//
+	// The camera is a child of the capsule, so a crouch used to carry the
+	// STANDING offset down with the shrunken capsule and put the eye 20 cm
+	// above the crouched body. It now snaps to
+	// `KeeperCrouchedCameraRelativeZCm` and back. A snap, not an ease:
+	// LanternAnchor, the gameplay light position, hangs off this camera.
+	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+
 public:
 	/**
 	 * What the keeper sounds like right now. `ILLKNoiseSource`.

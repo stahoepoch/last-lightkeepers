@@ -109,12 +109,13 @@ for (const [rel, min] of EXPECTED) {
 console.log("\nCover fixtures");
 {
   // Functions of the capsule, not constants. See make_fixture_kit.py; the
-  // keeper is a 145 cm boy as of 2026-11-15 and was a 176 cm adult before.
-  const KEEPER_HEIGHT_CM = 145;
+  // keeper is a 134 cm nine-year-old as of 2026-11-28 (eye at 0.93 of
+  // stature), a 145 cm boy from 2026-11-15, and a 176 cm adult before.
+  const KEEPER_HEIGHT_CM = 134;
   const K = KEEPER_HEIGHT_CM / 176;
   const TRACE_CROUCHED_CM = 40 * K;
   const TRACE_STANDING_CM = 88 * K;
-  const EYE_HEIGHT_CM = (88 + 64) * K;
+  const EYE_HEIGHT_CM = KEEPER_HEIGHT_CM * 0.93;
 
   const topOf = (stem) => {
     const path = join(root, "assets/models/boswells", `${stem}.obj`);
@@ -210,12 +211,13 @@ console.log("\nCover placement");
   // because the half of the fixture above the floor still blocks the trace.
   // So it is checked here, with no engine, against the same committed OBJs.
   // Functions of the capsule, not constants. See make_fixture_kit.py; the
-  // keeper is a 145 cm boy as of 2026-11-15 and was a 176 cm adult before.
-  const KEEPER_HEIGHT_CM = 145;
+  // keeper is a 134 cm nine-year-old as of 2026-11-28 (eye at 0.93 of
+  // stature), a 145 cm boy from 2026-11-15, and a 176 cm adult before.
+  const KEEPER_HEIGHT_CM = 134;
   const K = KEEPER_HEIGHT_CM / 176;
   const TRACE_CROUCHED_CM = 40 * K;
   const TRACE_STANDING_CM = 88 * K;
-  const EYE_HEIGHT_CM = (88 + 64) * K;
+  const EYE_HEIGHT_CM = KEEPER_HEIGHT_CM * 0.93;
 
   // The children's department footprint and the deck height, from the
   // commandlet read of the committed map on 2026-11-15.

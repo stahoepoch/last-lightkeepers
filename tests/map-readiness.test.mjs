@@ -139,10 +139,24 @@ check(
 const feel = read("Source", "LLK", "Private", "Lantern", "LLKLanternFeel.cpp");
 
 // The keeper's eye, derived the same way the C++ derives it so the two
-// cannot drift. 145 cm boy since 2026-11-15; 176 cm adult before that, which
-// is why every rule below used to say 152.
-const KEEPER_HEIGHT_CM = 145;
-const EYE_HEIGHT_CM = (88 + 64) * (KEEPER_HEIGHT_CM / 176);
+// cannot drift. 134 cm nine-year-old since 2026-11-28 with the eye at 0.93 of
+// stature; 145 cm with a scaled adult camera before that; 176 cm adult before
+// that, which is why every rule below used to say 152.
+const num = (src, name) => Number((src.match(new RegExp(`${name}\\s*=\\s*([0-9.]+)f`)) || [])[1]);
+const KEEPER_HEIGHT_CM = num(feel, "KeeperHeightCm");
+const EYE_FRACTION = num(feel, "KeeperEyeFractionOfStature");
+const EYE_HEIGHT_CM = KEEPER_HEIGHT_CM * EYE_FRACTION;
+check(
+  `the keeper is a 134 cm nine-year-old with the eye at 0.93 of stature (${KEEPER_HEIGHT_CM}, ${EYE_FRACTION})`,
+  KEEPER_HEIGHT_CM === 134 && EYE_FRACTION === 0.93,
+  "Chris, 2026-11-28: a true nine-year-old, 134 cm, eye about 124. Fix the formula, not just the height",
+);
+check(
+  "and the camera is derived from the eye ratio, not scaled from the adult's +64",
+  /KeeperCameraRelativeZCm\s*=\s*\n?\s*KeeperHeightCm \* KeeperEyeFractionOfStature - KeeperCapsuleHalfHeightCm/.test(feel) &&
+    !/64\.f \* KeeperScale/.test(feel),
+  "scaling the adult camera put the eye at 86% of stature, a forehead a fifth of his height",
+);
 check(
   "eye height is declared once, in LLKLanternFeel",
   // 2026-11-15: the keeper became a boy and this literal went away on
@@ -163,13 +177,13 @@ check(
   "two copies of a number derived from two engine defaults stop agreeing the day a capsule changes",
 );
 // The document has to carry the CURRENT eye, not a number that was
-// right until the capsule changed. 2026-11-15: the keeper became a
-// 145 cm boy, so the eye is 125 and the two numbers it comes from are
-// the boy's capsule half-height and camera offset, not the adult's.
-check("and the boy's eye height in the document", doc.includes("125"));
+// right until the capsule changed. 2026-11-28: the keeper is a 134 cm
+// nine-year-old, so the eye is 124.6 and the two numbers it comes from are
+// his capsule half-height and the camera offset the eye ratio leaves.
+check("and the boy's eye height in the document", doc.includes("124.6"));
 check(
   "and the document says which two numbers it came from",
-  doc.includes("72.5") && doc.includes("52.7"),
+  doc.includes("67.0") && doc.includes("57.6"),
   "an unexplained eye height is a number nobody can check against a " +
     "changed capsule, which is exactly what happened when the keeper " +
     "stopped being an adult",
