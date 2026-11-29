@@ -739,11 +739,30 @@ protected:
 	void OnJumpStarted();
 	void OnJumpStopped();
 	void OnLanternToggled();
+	void OnLanternDial(const FInputActionValue& Value);
 	void OnInteract();
 	void OnInteractReleased();
 
 	UPROPERTY()
 	FLLKInputBindings ActiveBindings;
+
+	/**
+	 * The brightness dial's action and its own mapping context, kept OUT of
+	 * `FLLKInputBindings` on purpose. That struct is all-or-nothing, and a
+	 * new required member would make every authored asset set "incomplete"
+	 * and silently drop the player onto the transient fallback. So the dial
+	 * is a second, transient context added on top of whichever set resolved:
+	 * mouse wheel, plus Q (dimmer) and R (brighter) for a trackpad.
+	 */
+	UPROPERTY()
+	TObjectPtr<UInputAction> LanternDialAction;
+
+	UPROPERTY()
+	TObjectPtr<UInputMappingContext> LanternDialContext;
+
+	/** Builds the dial's transient action and context. Static so a test can read it. */
+	static void BuildLanternDialBindings(UObject* Outer, TObjectPtr<UInputAction>& OutAction,
+		TObjectPtr<UInputMappingContext>& OutContext);
 
 	UPROPERTY(VisibleInstanceOnly, Category = "LLK|Input")
 	ELLKInputSource InputSource = ELLKInputSource::Unresolved;

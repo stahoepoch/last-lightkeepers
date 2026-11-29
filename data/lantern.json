@@ -53,6 +53,13 @@
     "_colorNote": "Linear RGB, 0-1, alpha deliberately absent - a light has no opacity and an authored alpha would be a field that silently does nothing. Warm because every other light in this game is the storm, and the keeper's lantern should read as the one human thing in the building.",
 
     "castsShadows": true,
+    "levels": [
+      { "name": "Hooded", "radiusStuds": 8, "coneAngleDegrees": 44, "detectability": 0.20 },
+      { "name": "Working", "radiusStuds": 20, "coneAngleDegrees": 72, "detectability": 0.55 },
+      { "name": "Open", "radiusStuds": 30, "coneAngleDegrees": 100, "detectability": 1.00 }
+    ],
+    "defaultLevel": "Working",
+    "_levelsNote": "ADDED 2026-11-28 for the brightness dial (Chris: 'the Lantern gets a brightness dial'). The three rows are Chris's seeds from docs/HANDOFF-CODEX-LANTERN-LEVELS.md - SEED, NOT LOCK. Ordered dim to bright; brighter is more visible because each row carries its own authored detectability, which GetLitLightSources reports and Sweeper notice reads (17.2 / 26.3 / 38.0 studs). intensity, warmColor and castsShadows above stay shared by every level on purpose. Once DA_Lantern is reimported, radiusStuds and coneAngleDegrees above are superseded by the active level: the default lantern then reaches 20 studs with a 72-degree cone, not 30 and 110, and Open is today's reach.",
     "_shadowNote": "On, and load-bearing rather than cosmetic. Row 5 is about what you reveal, and revealed geometry with no shadow reads as flat - you cannot tell a shelf from a painted wall, which is exactly the judgement looting asks for. If this is ever turned off for performance, the store stops being readable before it stops being pretty."
   },
 

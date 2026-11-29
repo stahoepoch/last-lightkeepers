@@ -91,6 +91,8 @@ def main() -> int:
         raise AssertionError(f"unknown data file: stdout={result.stdout!r}, stderr={result.stderr!r}")
     print("PASS unknown data files are errors")
     must_fail("missing gameplay keys are errors", "zone-pressure.json", lambda value: value["warden"].pop("effect"), "missing required key(s): effect")
+    must_fail("lantern levels out of dim-to-bright order are errors", "lantern.json", lambda value: value["light"]["levels"].reverse(), "ordered dim to bright")
+    must_fail("a default lantern level that names nothing is an error", "lantern.json", lambda value: value["light"].__setitem__("defaultLevel", "Blinding"), "is not among")
     must_fail("unknown enums are errors", "zone-pressure.json", lambda value: value["lantern"].__setitem__("curve", "freeLight"), "unknown enum value")
     must_fail("enemy family shapes are errors", "enemies.json", lambda value: value["Warden"].__setitem__("health", 1), "unrecognised key(s): health")
     print("All importer contract tests passed.")

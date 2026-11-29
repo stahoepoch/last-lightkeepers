@@ -54,6 +54,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
 	FLLKLanternPossessionChanged, bool, bHasLantern);
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+	FLLKLanternLevelChanged, int32, LevelIndex);
+
 UCLASS(ClassGroup = (LLK), meta = (BlueprintSpawnableComponent))
 class LLK_API ULLKLanternComponent : public UActorComponent
 {
@@ -127,6 +130,35 @@ public:
 	UFUNCTION(BlueprintPure, Category = "LLK|Lantern")
 	ELLKDataSource GetRulesSource() const { return RulesSource; }
 
+	// ---- the brightness dial (Chris, 2026-11-28) ------------------------
+	//
+	// **Server-authoritative, like on/off, for the same reason.** The level
+	// decides the keeper's gameplay reach and authored detectability, so a
+	// client that could set its own would be a client deciding how visible
+	// it is to the server's enemies. The light component listens and
+	// applies; it never decides. Brighter is more visible by construction:
+	// each authored level carries its own detectability, and
+	// `GetLitLightSources` reads it.
+
+	/** Moves the dial by whole steps, clamped. Positive is brighter. Asks the server from a client. */
+	UFUNCTION(BlueprintCallable, Category = "LLK|Lantern")
+	void StepLevel(int32 Delta);
+
+	/** Sets the dial to one authored level, clamped. Asks the server from a client. */
+	UFUNCTION(BlueprintCallable, Category = "LLK|Lantern")
+	void SetLevelIndex(int32 NewIndex);
+
+	/** The dial's level, or INDEX_NONE until somebody turns it (the data default applies). */
+	UFUNCTION(BlueprintPure, Category = "LLK|Lantern")
+	int32 GetLevelIndex() const { return LevelIndex; }
+
+	/** How many authored levels the dial has. 1 until `light.levels` is imported. */
+	UFUNCTION(BlueprintPure, Category = "LLK|Lantern")
+	int32 GetLevelCount() const { return LevelCount; }
+
+	UPROPERTY(BlueprintAssignable, Category = "LLK|Lantern")
+	FLLKLanternLevelChanged OnLanternLevelChanged;
+
 #if WITH_DEV_AUTOMATION_TESTS
 	/**
 	 * The authority-side decision, reachable by tests only.
@@ -139,6 +171,13 @@ public:
 	 * route to it.
 	 */
 	void ApplyStateForTest(bool bNewOn, ELLKLanternChangeReason Reason) { ApplyState(bNewOn, Reason); }
+
+	/** The dial's authority-side decision, for tests, with an explicit level count. */
+	void ApplyLevelForTest(int32 NewIndex, int32 InLevelCount)
+	{
+		LevelCount = FMath::Max(1, InLevelCount);
+		ApplyLevel(NewIndex);
+	}
 
 	/**
 	 * Possession, for tests that have no owning actor to grant it.
@@ -175,6 +214,25 @@ protected:
 
 	UFUNCTION(Server, Reliable)
 	void ServerSetLanternOn(bool bNewOn);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetLevelIndex(int32 NewIndex);
+
+	UFUNCTION()
+	void OnRep_LevelIndex();
+
+	/** Clamps and applies on the authority. The one writer of `LevelIndex`. */
+	void ApplyLevel(int32 NewIndex);
+
+	UPROPERTY(ReplicatedUsing = OnRep_LevelIndex, VisibleInstanceOnly, Category = "LLK|Lantern")
+	int32 LevelIndex = INDEX_NONE;
+
+	/** From `DA_Lantern`'s light block at BeginPlay. Not replicated: data, not state. */
+	UPROPERTY(VisibleInstanceOnly, Category = "LLK|Lantern")
+	int32 LevelCount = 1;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "LLK|Lantern")
+	int32 DefaultLevelIndex = 0;
 
 	UFUNCTION()
 	void OnRep_LanternOn();

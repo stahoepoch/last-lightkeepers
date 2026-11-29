@@ -934,6 +934,32 @@ FLLKInputBindings ALLKCharacter::BuildTransientBindings(UObject* Outer)
 	return Bindings;
 }
 
+void ALLKCharacter::BuildLanternDialBindings(UObject* Outer, TObjectPtr<UInputAction>& OutAction,
+	TObjectPtr<UInputMappingContext>& OutContext)
+{
+	UInputAction* Action = NewObject<UInputAction>(Outer, TEXT("IA_LLK_LanternDial_Transient"));
+	Action->ValueType = EInputActionValueType::Axis1D;
+
+	UInputMappingContext* Context = NewObject<UInputMappingContext>(Outer, TEXT("IMC_LLK_LanternDial_Transient"));
+
+	// Wheel up is brighter. One notch is one level; the handler only reads
+	// the sign, so a fast spin is one step per frame rather than a jump.
+	Context->MapKey(Action, EKeys::MouseWheelAxis);
+
+	// Q dimmer, R brighter, for a trackpad and for a player whose wheel is
+	// a weapon swap in every other game. Q is negated to read as -1.
+	FEnhancedActionKeyMapping& Dimmer = Context->MapKey(Action, EKeys::Q);
+	UInputModifierNegate* Negate = NewObject<UInputModifierNegate>(Outer);
+	Negate->bX = true;
+	Negate->bY = false;
+	Negate->bZ = false;
+	Dimmer.Modifiers.Add(Negate);
+	Context->MapKey(Action, EKeys::R);
+
+	OutAction = Action;
+	OutContext = Context;
+}
+
 void ALLKCharacter::ResolveInputBindings()
 {
 	FLLKInputBindings FromAssets;
@@ -979,6 +1005,14 @@ void ALLKCharacter::ApplyMappingContext()
 			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer()))
 	{
 		Subsystem->AddMappingContext(ActiveBindings.Context, 0);
+
+		// The dial rides on top of whichever set resolved, at a higher
+		// priority so Q and R are its own even if an authored context ever
+		// maps them.
+		if (LanternDialContext != nullptr)
+		{
+			Subsystem->AddMappingContext(LanternDialContext, 1);
+		}
 	}
 }
 
@@ -990,6 +1024,10 @@ void ALLKCharacter::PawnClientRestart()
 	{
 		ResolveInputBindings();
 	}
+	if (LanternDialAction == nullptr)
+	{
+		BuildLanternDialBindings(this, LanternDialAction, LanternDialContext);
+	}
 	ApplyMappingContext();
 }
 
@@ -1000,6 +1038,10 @@ void ALLKCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	if (InputSource == ELLKInputSource::Unresolved)
 	{
 		ResolveInputBindings();
+	}
+	if (LanternDialAction == nullptr)
+	{
+		BuildLanternDialBindings(this, LanternDialAction, LanternDialContext);
 	}
 
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
@@ -1022,6 +1064,8 @@ void ALLKCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	// Started only. A lantern you have to hold down to keep lit would make
 	// row 5's trade a matter of finger stamina instead of a decision.
 	Input->BindAction(ActiveBindings.LanternToggle, ETriggerEvent::Started, this, &ALLKCharacter::OnLanternToggled);
+	// Started, so a held key is one step and a wheel notch is one step.
+	Input->BindAction(LanternDialAction, ETriggerEvent::Started, this, &ALLKCharacter::OnLanternDial);
 	Input->BindAction(ActiveBindings.Interact, ETriggerEvent::Started, this, &ALLKCharacter::OnInteract);
 	// Released as well as pressed, because a revive is a HOLD: letting go has
 	// to cancel it, which is what makes reviving a commitment of attention
@@ -1143,6 +1187,21 @@ void ALLKCharacter::OnInteractReleased()
 	{
 		Interactor->EndInteract();
 	}
+}
+
+void ALLKCharacter::OnLanternDial(const FInputActionValue& Value)
+{
+	const float Direction = Value.Get<float>();
+	if (Lantern == nullptr || FMath::IsNearlyZero(Direction))
+	{
+		return;
+	}
+
+	// Asks, exactly like the toggle. The server clamps to the authored
+	// levels and replicates; the light applies what it hears. The dial turns
+	// whether or not the lantern is lit, so a keeper can hood it before
+	// switching it on.
+	Lantern->StepLevel(Direction > 0.f ? 1 : -1);
 }
 
 void ALLKCharacter::OnLanternToggled()

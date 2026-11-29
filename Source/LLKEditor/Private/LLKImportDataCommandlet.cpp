@@ -401,7 +401,10 @@ namespace LLKDataImport
 		if (!Light->TryGetNumberField(TEXT("radiusStuds"), RadiusStuds)
 			|| !Light->TryGetNumberField(TEXT("intensity"), Intensity)
 			|| !WarmColor->TryGetNumberField(TEXT("r"), WarmRed)) return false;
+		const TArray<TSharedPtr<FJsonValue>>* Levels = nullptr;
+		const int32 ExpectedLevels = (Light->TryGetArrayField(TEXT("levels"), Levels) && Levels != nullptr) ? Levels->Num() : 0;
 		if (!FMath::IsNearlyEqual(StormAsset->BaselineRatePerSecond, static_cast<float>(Baseline))
+			|| LanternAsset->Light.Levels.Num() != ExpectedLevels
 			|| StormAsset->Thresholds.Num() != Thresholds->Num()
 			|| !FMath::IsNearlyEqual(LanternAsset->Movement.WalkSpeed, static_cast<float>(WalkSpeed))
 			|| !FMath::IsNearlyEqual(LanternAsset->Movement.SprintSpeed, static_cast<float>(SprintSpeed))
@@ -545,6 +548,35 @@ namespace LLKDataImport
 			|| !GetNumber(Movement, TEXT("walkSpeed"), Asset->Movement.WalkSpeed)
 			|| !GetNumber(Movement, TEXT("sprintSpeed"), Asset->Movement.SprintSpeed)
 			|| !GetNumber(Movement, TEXT("crouchSpeed"), Asset->Movement.CrouchSpeed)) return false;
+
+		// Named lantern levels - the brightness dial. Optional: an asset with
+		// none resolves to one synthesised level, which is exactly the one
+		// setting the game shipped with. Tools/import_data.py has already
+		// refused a malformed list, so this only copies.
+		Asset->Light.Levels.Reset();
+		Asset->Light.DefaultLevelName = TEXT("Working");
+		const TArray<TSharedPtr<FJsonValue>>* Levels = nullptr;
+		if (Light->TryGetArrayField(TEXT("levels"), Levels) && Levels != nullptr)
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Levels)
+			{
+				const TSharedPtr<FJsonObject> Row = Value.IsValid() ? Value->AsObject() : nullptr;
+				FString Name;
+				FLLKLanternLightLevel Level;
+				if (!Row.IsValid() || !GetString(Row, TEXT("name"), Name)
+					|| !GetNumber(Row, TEXT("radiusStuds"), Level.RadiusStuds)
+					|| !GetNumber(Row, TEXT("coneAngleDegrees"), Level.ConeAngleDegrees)
+					|| !GetNumber(Row, TEXT("detectability"), Level.Detectability)) return false;
+				Level.Name = FName(*Name);
+				Asset->Light.Levels.Add(Level);
+			}
+			FString DefaultLevel;
+			if (Light->HasField(TEXT("defaultLevel")))
+			{
+				if (!GetString(Light, TEXT("defaultLevel"), DefaultLevel)) return false;
+				Asset->Light.DefaultLevelName = FName(*DefaultLevel);
+			}
+		}
 		return SaveAsset(Asset);
 	}
 

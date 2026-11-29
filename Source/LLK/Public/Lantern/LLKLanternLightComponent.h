@@ -207,6 +207,10 @@ protected:
 	UFUNCTION()
 	void OnLanternStateChanged(bool bIsOn, ELLKLanternChangeReason Reason);
 
+	/** The lantern's replicated level, pushed down. The light never decides it. */
+	UFUNCTION()
+	void OnLanternLevelChanged(int32 LevelIndex);
+
 	/** Visibility only. Never touches the lantern's state - the arrow points one way. */
 	void ApplyVisibleState(bool bIsOn);
 

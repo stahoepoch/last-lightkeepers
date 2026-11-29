@@ -366,15 +366,25 @@ void ULLKLanternLightComponent::WatchLantern(ULLKLanternComponent* InLantern)
 	if (ULLKLanternComponent* Previous = WatchedLantern.Get())
 	{
 		Previous->OnLanternStateChanged.RemoveDynamic(this, &ULLKLanternLightComponent::OnLanternStateChanged);
+		Previous->OnLanternLevelChanged.RemoveDynamic(this, &ULLKLanternLightComponent::OnLanternLevelChanged);
 	}
 
 	WatchedLantern = InLantern;
 	InLantern->OnLanternStateChanged.AddDynamic(this, &ULLKLanternLightComponent::OnLanternStateChanged);
+	InLantern->OnLanternLevelChanged.AddDynamic(this, &ULLKLanternLightComponent::OnLanternLevelChanged);
 
 	// Match the current state rather than waiting for the next change. A
 	// lantern that replicated in as already-lit before this component existed
 	// would otherwise stay dark until the keeper toggled it twice.
 	ApplyVisibleState(InLantern->IsLanternOn());
+
+	// The lantern owns the level. A resolved one is pushed down now, so a
+	// late joiner's light matches what has already replicated; INDEX_NONE
+	// leaves the data's default in place.
+	if (InLantern->GetLevelIndex() != INDEX_NONE)
+	{
+		SetActiveLevelIndex(InLantern->GetLevelIndex());
+	}
 }
 
 void ULLKLanternLightComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -382,6 +392,7 @@ void ULLKLanternLightComponent::EndPlay(const EEndPlayReason::Type EndPlayReason
 	if (ULLKLanternComponent* Watched = WatchedLantern.Get())
 	{
 		Watched->OnLanternStateChanged.RemoveDynamic(this, &ULLKLanternLightComponent::OnLanternStateChanged);
+		Watched->OnLanternLevelChanged.RemoveDynamic(this, &ULLKLanternLightComponent::OnLanternLevelChanged);
 	}
 	WatchedLantern.Reset();
 
@@ -394,6 +405,11 @@ void ULLKLanternLightComponent::OnLanternStateChanged(bool bIsOn, ELLKLanternCha
 	// knockdown and one the keeper switched off look identical. If they should
 	// ever differ - a dying flicker, say - that is M1.3's real art, not this.
 	ApplyVisibleState(bIsOn);
+}
+
+void ULLKLanternLightComponent::OnLanternLevelChanged(int32 LevelIndex)
+{
+	SetActiveLevelIndex(LevelIndex);
 }
 
 void ULLKLanternLightComponent::ApplyVisibleState(bool bIsOn)

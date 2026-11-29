@@ -153,7 +153,9 @@ def validate_lantern(data: Any) -> None:
         # warmColor is the only nested object in this file, so it is allowed
         # through `exact` here and checked on its own terms below rather than
         # by `fields`, which validates scalars.
-        optional = {"warmColor"} if name == "light" else None
+        # `levels` and `defaultLevel` are optional (an asset with no levels
+        # resolves to one synthesised level) and are checked below.
+        optional = {"warmColor", "levels", "defaultLevel"} if name == "light" else None
         exact(block, set(spec), f"lantern.json.{name}", optional)
         fields(block, spec, f"lantern.json.{name}")
 
@@ -177,6 +179,37 @@ def validate_lantern(data: Any) -> None:
     if not 0 < light["coneAngleDegrees"] <= 180:
         error("lantern.json.light.coneAngleDegrees", f"expected 0-180 degrees, got {light['coneAngleDegrees']}")
     if light["intensity"] <= 0: error("lantern.json.light.intensity", "a lantern nobody can see is not a lantern")
+
+    # Named lantern levels - the brightness dial. Contract from
+    # docs/HANDOFF-CODEX-LANTERN-LEVELS.md; balance.test.mjs owns the
+    # balance half (notice radii, the default level's reach).
+    if "levels" in light:
+        levels = array(light["levels"], "lantern.json.light.levels")
+        if not levels: error("lantern.json.light.levels", "an empty list is the same as none; omit the key")
+        level_spec = {"name": str, "radiusStuds": (int, float), "coneAngleDegrees": (int, float), "detectability": (int, float)}
+        names: set[str] = set()
+        previous = None
+        for index, raw in enumerate(levels):
+            at = f"lantern.json.light.levels[{index}]"
+            level = obj(raw, at)
+            exact(level, set(level_spec), at)
+            fields(level, level_spec, at)
+            if level["name"] in names: error(f"{at}.name", f"duplicate level name {level['name']!r}")
+            names.add(level["name"])
+            if level["radiusStuds"] <= 0: error(f"{at}.radiusStuds", "a level with no reach is not a level")
+            if not 0 < level["coneAngleDegrees"] <= 180:
+                error(f"{at}.coneAngleDegrees", f"expected 0-180 degrees, got {level['coneAngleDegrees']}")
+            if not 0 <= level["detectability"] <= 1:
+                error(f"{at}.detectability", f"expected 0-1, got {level['detectability']} (the C++ clamps, so this would be silent)")
+            if previous is not None and not (level["detectability"] > previous["detectability"] and level["radiusStuds"] > previous["radiusStuds"]):
+                error(at, "levels are ordered dim to bright: detectability and radiusStuds must both increase down the list")
+            previous = level
+        if "defaultLevel" in light:
+            scalar(light["defaultLevel"], str, "lantern.json.light.defaultLevel")
+            if light["defaultLevel"] not in names:
+                error("lantern.json.light.defaultLevel", f"{light['defaultLevel']!r} is not among {sorted(names)}")
+    elif "defaultLevel" in light:
+        error("lantern.json.light.defaultLevel", "names a level, but no levels are authored")
 
 def validate_loot(data: Any) -> set[str]:
     root = obj(data, "loot.json"); exact(root, {"rules", "tiers", "burden", "banking", "extraction"}, "loot.json")
