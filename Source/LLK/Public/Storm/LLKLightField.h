@@ -37,6 +37,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Enemies/LLKVisibility.h"
 
 /** One lit lantern, reduced to what the field needs to know about it. */
 struct FLLKLightSource
@@ -109,6 +110,53 @@ namespace LLKLightField
 	 * instinct `LLKLightField`'s own header is built to reward.
 	 */
 	LLK_API float DetectabilityAt(const TArray<FLLKLightSource>& Sources, const FVector& Point);
+
+	/**
+	 * Detectability at a point, counting only the sources that can see it.
+	 *
+	 * Chris, 2026-11-29, asked whether charge should be blocked by walls
+	 * before anything is wired to it:
+	 *
+	 * > *"Blocked yes"*
+	 *
+	 * **The same falloff, with a line of sight per source.** Each source is
+	 * asked whether anything stands between it and the point; the ones that
+	 * are blocked contribute nothing and the rest are summed exactly as
+	 * `DetectabilityAt` sums them. So there is still one curve describing how
+	 * far light carries, and the only new idea is which lights reach.
+	 *
+	 * **Per source, not per field, and that is the whole reason this works.**
+	 * A keeper behind a pillar with a second lantern in the open should be
+	 * charging a machine from the second one. Occluding the summed total would
+	 * make one wall switch off every light in the building.
+	 *
+	 * **Binary, and the battery is what makes binary acceptable.** The header
+	 * of this file refuses a hard radius cutoff because *"an enemy that
+	 * changes its mind on a boundary reads as broken rather than as
+	 * dangerous"* - and a line of sight is the hardest boundary there is,
+	 * since it flips in one step. The difference is what consumes the answer.
+	 * Nothing acts on this number directly: `LLKCharge` accumulates it into a
+	 * reservoir, so a keeper stepping behind a pillar does not switch a
+	 * machine off, it stops *feeding* one, and the machine coasts. The
+	 * discontinuity is in the input and never reaches the behaviour. **Do not
+	 * read this value as a trigger**; that is the one way to reintroduce the
+	 * flicker the reservoir exists to prevent.
+	 *
+	 * **`Unknown` contributes nothing**, which is the rule
+	 * `Enemies/LLKVisibility.h` already sets and gives its reasons for: a
+	 * trace that cannot answer must never be treated as `Clear`. A map with no
+	 * collision built therefore charges nothing, which is a visible failure -
+	 * machines that never wake - rather than an invisible one where every
+	 * machine charges through every wall.
+	 *
+	 * A null `Visibility` returns 0 rather than falling back to the unoccluded
+	 * sum. Falling back would mean a caller that forgot to pass one gets light
+	 * through walls and no indication, which is precisely the bug this
+	 * function was added to remove.
+	 */
+	LLK_API float DetectabilityAtVisible(
+		const TArray<FLLKLightSource>& Sources, const FVector& Point,
+		const ILLKVisibilitySource* Visibility);
 
 	/**
 	 * The detectability below which nothing notices at all.

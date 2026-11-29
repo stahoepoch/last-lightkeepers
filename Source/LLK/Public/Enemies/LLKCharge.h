@@ -41,15 +41,17 @@
 //
 // **What this does NOT model, said plainly, because both gaps are real.**
 //
-//   1. **Occlusion.** The light field is a summed falloff with no line of
-//      sight in it, so a machine behind a wall charges from a lantern it
-//      cannot see. Chris said *"seeing your light charges them"*, and seeing
-//      is exactly the part the field does not do. `FLLKWorldVisibility`
-//      traces `ECC_Visibility` and `LLKPerception::Notice` already takes a
-//      visibility source for this reason; a charge that ignores walls would
-//      make every room in a dense store leak. This is the first thing to
-//      decide before wiring, and it is the same shape as the hearing gap
-//      found this morning, where a bell carries through a floor slab.
+//   1. **Occlusion - decided, and it lives in the field rather than here.**
+//      This said a machine behind a wall would charge from a lantern it could
+//      not see, and that deciding it was the first thing to do. Chris, asked:
+//      *"Blocked yes"*. So `LLKLightField::DetectabilityAtVisible` is the
+//      occluded form - the same falloff with a line of sight asked per source
+//      - and **that** is what a caller should pass as `ReceivedLight`. It
+//      stays out of this file on purpose: charge is about time, light is
+//      about space, and a reservoir that traced its own rays would need a
+//      world to be tested in. The hearing half of the same gap is still open:
+//      `LLKHearing::NoiseReaching` is a bare radius test, so the service bell
+//      carries through the mezzanine deck slab.
 //   2. **Per-family values.** `Capacity`, `WakeSeconds` and `ChargeRate` are
 //      balance, and row 55 makes every value in `data/` Chris's. The spec is
 //      passed in; this header authors nothing and the test's numbers are

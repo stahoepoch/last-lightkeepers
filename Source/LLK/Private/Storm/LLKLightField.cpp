@@ -45,6 +45,49 @@ namespace LLKLightField
 		return FMath::Min(Total, 1.f);
 	}
 
+	float DetectabilityAtVisible(
+		const TArray<FLLKLightSource>& Sources, const FVector& Point,
+		const ILLKVisibilitySource* Visibility)
+	{
+		if (Visibility == nullptr)
+		{
+			// See the header. Never the unoccluded sum: a caller that forgot
+			// to pass a visibility source would otherwise get light through
+			// walls and no sign of it.
+			return 0.f;
+		}
+
+		float Total = 0.f;
+		for (const FLLKLightSource& Source : Sources)
+		{
+			// The same two guards as `DetectabilityAt`, applied before the
+			// trace rather than after it: a lantern with no reach is not a
+			// light, and tracing to it would be paying for an answer that
+			// cannot change the result.
+			if (Source.Detectability <= 0.f || Source.RadiusCm <= 0.f)
+			{
+				continue;
+			}
+
+			// From the light to the point, not the other way round. The two
+			// are the same trace today, and naming the direction keeps it that
+			// way if an implementation ever grows a one-sided ignore list.
+			if (Visibility->VisibilityBetween(Source.Position, Point)
+				!= ELLKVisibility::Clear)
+			{
+				continue;
+			}
+
+			const float DistanceSquared = FVector::DistSquared(Source.Position, Point);
+			const float RadiusSquared = Source.RadiusCm * Source.RadiusCm;
+			Total += Source.Detectability / (1.f + DistanceSquared / RadiusSquared);
+		}
+
+		// Clamped like the unoccluded form, for the same reason: it is the
+		// same quantity, measured with walls in it.
+		return FMath::Min(Total, 1.f);
+	}
+
 	bool FindBrightestPosition(
 		const TArray<FLLKLightSource>& Sources, FVector& OutPosition, float& OutBrightness)
 	{

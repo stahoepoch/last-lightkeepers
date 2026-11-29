@@ -80,19 +80,48 @@ the whole building slow-charging overnight.
 
 ## 3. The two things the model does not do
 
-**Occlusion, and Chris's own words name it.** He said *"seeing your light
-charges them"*, and seeing is the one part the light field does not do: it is a
-summed falloff with no line of sight, so a machine behind a wall charges from a
-lantern it cannot see. In a store this dense that leaks everywhere.
-`FLLKWorldVisibility` traces `ECC_Visibility` and `LLKPerception::Notice`
-already takes a visibility source for this reason, so the seam exists. **This
-is the first thing to decide before wiring.**
+**Occlusion — asked and answered the same day.** This section said a machine
+behind a wall would charge from a lantern it could not see, and that it was the
+first thing to decide. Chris: *"Blocked yes"*.
 
-It is also the second occlusion gap found today. The first: the service bell
-carries through the mezzanine deck slab, because `LLKHearing::NoiseReaching` is
-a bare radius test. Light through walls and sound through floors are the same
-missing idea, and if charge is going to be the enemy model then the light half
-stops being cosmetic.
+`LLKLightField::DetectabilityAtVisible(Sources, Point, Visibility)` is the
+occluded form, and it is what a caller passes to `LLKCharge` as
+`ReceivedLight`. The same falloff curve, with a line of sight asked **per
+source** — which is the part that matters: occluding the summed total would let
+one wall switch off every lantern in the building, and a keeper hidden behind a
+pillar with a second lantern in the open must still be charging from the second
+one.
+
+**`Unknown` contributes nothing**, which is the rule
+`Enemies/LLKVisibility.h` already sets: a trace that cannot answer is never
+treated as `Clear`. So a map with no collision built charges nothing — machines
+that never wake, which is a visible failure — rather than machines charging
+through every wall, which is not. A null visibility source returns 0 for the
+same reason; falling back to the unoccluded sum would hand a forgetful caller
+light through walls with no sign of it.
+
+**And binary occlusion is only acceptable because of the reservoir.** This
+file's own header refuses a hard radius cutoff on the grounds that *"an enemy
+that changes its mind on a boundary reads as broken rather than as
+dangerous"*, and a line of sight is the hardest boundary there is — it flips in
+one step. The difference is what consumes the answer. Nothing acts on the
+number directly: charge accumulates it, so a keeper stepping behind a pillar
+does not switch a machine off, it stops **feeding** one, and the machine
+coasts. The discontinuity stays in the input and never reaches the behaviour.
+Reading `DetectabilityAtVisible` as a trigger would put the flicker straight
+back.
+
+`LLK.LightField.Occlusion` covers it: per-source rather than per-field, the
+three visibility states kept distinct, null returning zero rather than the
+unoccluded sum, the existing guards running *before* the trace so no trace is
+paid for an answer that could not matter, and the clamp surviving. **47 tests
+pass.**
+
+**The hearing half of the same gap is still open**, and it was not what Chris
+answered. `LLKHearing::NoiseReaching` is a bare radius test with no line of
+sight, which is why the service bell placed this morning carries through the
+mezzanine deck slab. Light through walls and sound through floors are the same
+missing idea; only the light half is decided.
 
 **The values.** `CapacitySeconds`, `WakeSeconds` and the rates are balance, and
 row 55 makes every value in `data/` Chris's. The spec is passed in; this header
