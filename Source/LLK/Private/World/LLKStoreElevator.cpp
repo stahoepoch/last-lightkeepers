@@ -32,7 +32,8 @@ ALLKStoreElevator::ALLKStoreElevator()
 void ALLKStoreElevator::BeginPlay()
 {
 	Super::BeginPlay();
-	CabTrigger->OnComponentBeginOverlap.AddDynamic(this, &ALLKStoreElevator::OnCabOverlap);
+	// Deliberately no OnComponentBeginOverlap binding. The trigger is the cab
+	// volume the prompt is offered inside, not the thing that rides you.
 	if (LowerStop.IsNearlyZero())
 	{
 		LowerStop = GetActorLocation();
@@ -44,21 +45,63 @@ bool ALLKStoreElevator::CanUse(const APawn* Pawn) const
 	return HasAuthority() && !bTravelling && Pawn != nullptr && Pawn->GetWorld() == GetWorld();
 }
 
-void ALLKStoreElevator::OnCabOverlap(UPrimitiveComponent*, AActor* OtherActor,
-	UPrimitiveComponent*, int32, bool, const FHitResult&)
+FVector LLKElevator::CalledStop(const FVector& Keeper, const FVector& Lower,
+	const FVector& Upper)
 {
-	APawn* Pawn = Cast<APawn>(OtherActor);
-	if (!CanUse(Pawn))
+	// Whichever stop you are not already at. A tie goes up, because the tie
+	// is the midpoint of the shaft and the chapter's route is upward.
+	return FVector::DistSquared(Keeper, Lower) <= FVector::DistSquared(Keeper, Upper)
+		? Upper : Lower;
+}
+
+FVector ALLKStoreElevator::GetCalledStop(const APawn* Keeper) const
+{
+	// Measured from the keeper rather than from this actor, so that the two
+	// call pads cannot disagree about which way a ride from here goes.
+	return Keeper == nullptr
+		? LowerStop
+		: LLKElevator::CalledStop(Keeper->GetActorLocation(), LowerStop, UpperStop);
+}
+
+bool ALLKStoreElevator::CanFocus(const APawn* Keeper) const
+{
+	if (Keeper == nullptr || Keeper->GetWorld() != GetWorld() || bTravelling)
+	{
+		return false;
+	}
+	if (CabTrigger == nullptr)
+	{
+		return false;
+	}
+	// Inside the cab. `IsOverlappingActor` would answer the same question, but
+	// only once physics has registered the pair; a point test answers it on
+	// the frame the keeper arrives, which is the frame the prompt is drawn.
+	const FVector Local =
+		GetActorTransform().InverseTransformPosition(Keeper->GetActorLocation());
+	const FVector Extent = CabTrigger->GetUnscaledBoxExtent();
+	return FMath::Abs(Local.X) <= Extent.X
+		&& FMath::Abs(Local.Y) <= Extent.Y
+		&& FMath::Abs(Local.Z) <= Extent.Z;
+}
+
+FText ALLKStoreElevator::FocusVerb() const
+{
+	return NSLOCTEXT("LLK", "RideElevator", "Ride");
+}
+
+void ALLKStoreElevator::BeginInteract(APawn* Keeper)
+{
+	if (!CanUse(Keeper) || !CanFocus(Keeper))
 	{
 		return;
 	}
 
-	Passenger = Pawn;
-	const float ToLower = FVector::DistSquared(Pawn->GetActorLocation(), LowerStop);
-	const float ToUpper = FVector::DistSquared(Pawn->GetActorLocation(), UpperStop);
-	PendingStop = ToLower <= ToUpper ? UpperStop : LowerStop;
+	Passenger = Keeper;
+	PendingStop = GetCalledStop(Keeper);
 	bTravelling = true;
-	Pawn->DisableInput(nullptr);
+	// The ride commits you, and that is the point of taking it during a
+	// chase. It is now something you chose, which it was not before.
+	Keeper->DisableInput(nullptr);
 	GetWorldTimerManager().SetTimer(TravelTimer, this, &ALLKStoreElevator::CompleteTravel,
 		TravelSeconds, false);
 }
