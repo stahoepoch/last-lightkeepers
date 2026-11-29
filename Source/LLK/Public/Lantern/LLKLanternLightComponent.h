@@ -176,6 +176,22 @@ public:
 	FLLKLanternFeelRules FeelRules;
 
 	/**
+	 * The visible flicker. Cosmetic: see `FLLKLanternSputterRules`.
+	 *
+	 * Editor-tunable rather than data-driven for the same reason as
+	 * `FeelRules`: nothing here may change a gameplay answer, so nothing here
+	 * belongs beside the numbers the balance tests read.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter")
+	FLLKLanternSputterRules SputterRules;
+
+	/**
+	 * This frame's multiplier on the visible intensity, for the keeper's
+	 * core glow to follow so the two lights flicker as one bulb. Cosmetic.
+	 */
+	float GetCosmeticSputterScale() const { return SputterScaleThisFrame; }
+
+	/**
 	 * The inner cone as a fraction of the authored outer one.
 	 *
 	 * In code and not in `data/` on purpose: it softens the falloff and
@@ -286,6 +302,18 @@ protected:
 
 	/** Advances the cosmetic filter and applies it. Never touches gameplay. */
 	void TickFeel(float DeltaSeconds);
+
+	/**
+	 * Applies the sputter to the VISIBLE intensity only. Never touches
+	 * `ResolvedRules`, the level, or anything `GetLitLightSources` reads.
+	 */
+	void TickSputter(float DeltaSeconds);
+
+	/** Cosmetic clock for the sputter. Not gameplay time; never read by it. */
+	float SputterSeconds = 0.f;
+
+	/** The last multiplier applied, so the core glow can follow it. */
+	float SputterScaleThisFrame = 1.f;
 
 	/** Pushes the active level's reach and cone onto the light. Instant, by design. */
 	void ApplyActiveLevel();

@@ -111,6 +111,30 @@ namespace LLKLanternFeel
 			+ FVector(0.f, 0.f, Finite(KeeperCameraRelativeZCm));
 	}
 
+	float SputterScale(float TimeSeconds, float ChargeFraction, const FLLKLanternSputterRules& Rules)
+	{
+		const float Full = FMath::Clamp(Finite(Rules.DepthAtFullCharge), 0.f, 1.f);
+		const float Empty = FMath::Clamp(Finite(Rules.DepthAtEmpty), 0.f, 1.f);
+		const float Threshold = FMath::Clamp(Finite(Rules.LowChargeThreshold), 0.f, 1.f);
+		const float Charge = FMath::Clamp(Finite(ChargeFraction, 1.f), 0.f, 1.f);
+
+		// Full-charge depth above the threshold, deepening linearly to the
+		// empty depth below it. A threshold of 0 means "never deepens".
+		const float Low = Threshold > KINDA_SMALL_NUMBER
+			? FMath::Clamp(1.f - Charge / Threshold, 0.f, 1.f)
+			: 0.f;
+		const float Depth = FMath::Lerp(Full, FMath::Max(Full, Empty), Low);
+
+		// Two octaves of 1-D Perlin, so a low lantern stutters irregularly
+		// instead of strobing at one frequency. PerlinNoise1D is roughly
+		// -1..1; mapped to 0..1 and clamped because "roughly" is not a bound.
+		const float T = Finite(TimeSeconds) * FMath::Max(0.f, Finite(Rules.Hertz));
+		const float Noise = 0.65f * FMath::PerlinNoise1D(T) + 0.35f * FMath::PerlinNoise1D(T * 3.7f + 11.f);
+		const float Dip = FMath::Clamp(0.5f + 0.5f * Noise, 0.f, 1.f);
+
+		return FMath::Clamp(1.f - Depth * Dip, 1.f - FMath::Max(Full, Empty), 1.f);
+	}
+
 	FVector ClampedOffset(
 		const FVector& DesiredOffsetCm, float FreeDistanceCm, const FLLKLanternFeelRules& Rules)
 	{

@@ -186,7 +186,11 @@ ALLKCharacter::ALLKCharacter()
 	LanternCoreGlow->IntensityUnits = ELightUnits::Candelas;
 	LanternCoreGlow->SetIntensity(15.f);
 	LanternCoreGlow->SetAttenuationRadius(160.f);
-	LanternCoreGlow->SetLightColor(FLinearColor(1.f, 0.45f, 0.08f));
+	// The spot's warm colour, not a separate orange. Until 2026-11-28 this
+	// was (1, 0.45, 0.08) against the spot's (1, 0.82, 0.56), so one lantern
+	// cast two lights that visibly disagreed. BeginPlay copies the resolved
+	// data colour over this; the literal is the declared fallback's.
+	LanternCoreGlow->SetLightColor(FLinearColor(1.f, 0.82f, 0.56f));
 	LanternCoreGlow->SetCastShadows(false);
 	LanternCoreGlow->SetVisibility(false);
 
@@ -196,7 +200,11 @@ ALLKCharacter::ALLKCharacter()
 	RemoteLanternCoreGlow->IntensityUnits = ELightUnits::Candelas;
 	RemoteLanternCoreGlow->SetIntensity(15.f);
 	RemoteLanternCoreGlow->SetAttenuationRadius(160.f);
-	RemoteLanternCoreGlow->SetLightColor(FLinearColor(1.f, 0.45f, 0.08f));
+	// The spot's warm colour, not a separate orange. Until 2026-11-28 this
+	// was (1, 0.45, 0.08) against the spot's (1, 0.82, 0.56), so one lantern
+	// cast two lights that visibly disagreed. BeginPlay copies the resolved
+	// data colour over this; the literal is the declared fallback's.
+	RemoteLanternCoreGlow->SetLightColor(FLinearColor(1.f, 0.82f, 0.56f));
 	RemoteLanternCoreGlow->SetCastShadows(false);
 	RemoteLanternCoreGlow->SetVisibility(false);
 
@@ -238,6 +246,9 @@ ALLKCharacter::ALLKCharacter()
 void ALLKCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// Every machine: a remote keeper's glow sputters with their spot too.
+	MatchCoreGlowToLantern();
 
 	// A deliberately small walk response makes the temporary hard-surface rig
 	// read as carried equipment. It is presentation-only: no component in this
@@ -322,6 +333,13 @@ void ALLKCharacter::BeginPlay()
 		Lantern->OnLanternPossessionChanged.AddDynamic(
 			this, &ALLKCharacter::OnLanternPossessionChanged);
 		OnLanternPossessionChanged(Lantern->HasLantern());
+
+		// After SetLanternData, so the glows copy the RESOLVED colour.
+		if (LanternCoreGlow != nullptr)
+		{
+			LanternCoreGlowBaseCd = LanternCoreGlow->Intensity;
+		}
+		MatchCoreGlowToLantern();
 	}
 
 	if (Interactor != nullptr)
@@ -434,6 +452,32 @@ void ALLKCharacter::OnLanternPossessionChanged(bool bHasLantern)
 
 	UE_LOG(LogLLK, Log, TEXT("Keeper %s the lantern."),
 		bHasLantern ? TEXT("is carrying") : TEXT("is not carrying"));
+}
+
+void ALLKCharacter::MatchCoreGlowToLantern()
+{
+	if (LanternLight == nullptr)
+	{
+		return;
+	}
+
+	// One bulb: the spot's colour and the spot's flicker. Both cosmetic - the
+	// glows were never in the light field, and neither is the sputter.
+	const FLinearColor Warm = LanternLight->GetResolvedRules().WarmColor.ToLinearColor();
+	const float Glow = LanternCoreGlowBaseCd * LanternLight->GetCosmeticSputterScale();
+	for (UPointLightComponent* Core : {LanternCoreGlow.Get(), RemoteLanternCoreGlow.Get()})
+	{
+		if (Core == nullptr || !Core->IsVisible())
+		{
+			continue;
+		}
+		// 8-bit storage: compare loosely or this rewrites the colour every frame.
+		if (!Core->GetLightColor().Equals(Warm, 0.02f))
+		{
+			Core->SetLightColor(Warm);
+		}
+		Core->SetIntensity(Glow);
+	}
 }
 
 void ALLKCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)

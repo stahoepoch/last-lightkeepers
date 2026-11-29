@@ -241,6 +241,44 @@ struct FLLKLanternFeelInput
 	float FreeDistanceCm = -1.f;
 };
 
+/**
+ * The lantern's visual sputter: the bulb stuttering, not the light failing.
+ *
+ * **Cosmetic, and only cosmetic.** Chris, 2026-11-28: the lantern gets a
+ * sputter that scales with low charge, and perception uses the smoothed
+ * value, not the flicker. So this drives `SetIntensity` on the visible
+ * spot and the core glow and nothing else. The gameplay field reads
+ * `GetResolvedRules().Intensity`, the active level's reach and its
+ * authored detectability - none of which this touches - and
+ * `tests/light-authority.test.mjs` asserts that.
+ *
+ * **Charge is infinite today** (`charge.secondsOfLightPerFullCharge: 0`,
+ * Chris's call 2026-10-20), so the sputter runs at its full-charge depth:
+ * a faint, slow breathing rather than a stutter. The low-charge depth is
+ * wired and dormant until a charge model exists.
+ */
+USTRUCT(BlueprintType)
+struct FLLKLanternSputterRules
+{
+	GENERATED_BODY()
+
+	/** Fraction of intensity a full lantern's flicker may remove. Barely there. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0", ClampMax = "1"))
+	float DepthAtFullCharge = 0.04f;
+
+	/** Fraction an empty lantern's may remove. Reads as a failing bulb. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0", ClampMax = "1"))
+	float DepthAtEmpty = 0.6f;
+
+	/** Below this charge the sputter starts deepening; above it, full-charge depth. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0", ClampMax = "1"))
+	float LowChargeThreshold = 0.25f;
+
+	/** How fast the noise moves. Low, so a full lantern breathes rather than buzzes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0"))
+	float Hertz = 2.3f;
+};
+
 namespace LLKLanternFeel
 {
 	/**
@@ -352,6 +390,15 @@ namespace LLKLanternFeel
 	 * is what every caller assumed before.
 	 */
 	LLK_API FVector KeeperEyeWorldPosition(const FVector& CapsuleLocation, bool bCrouched = false);
+
+	/**
+	 * The sputter's multiplier on the VISIBLE intensity, in (0, 1].
+	 *
+	 * Pure: time, charge and rules in, a scale out. Never below
+	 * `1 - DepthAtEmpty`, never above 1, finite for any input. Cosmetic by
+	 * contract - see `FLLKLanternSputterRules`.
+	 */
+	LLK_API float SputterScale(float TimeSeconds, float ChargeFraction, const FLLKLanternSputterRules& Rules);
 
 	/**
 	 * Advances the cosmetic filter by one frame.

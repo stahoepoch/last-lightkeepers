@@ -578,6 +578,15 @@ protected:
 	 */
 	float LanternPresentationSeconds = 0.f;
 
+	/**
+	 * The core glow's authored brightness, captured so the sputter can scale
+	 * it with the spot and the two read as one bulb. Cosmetic.
+	 */
+	float LanternCoreGlowBaseCd = 15.f;
+
+	/** Copies the spot's warm colour and this frame's sputter onto both core glows. */
+	void MatchCoreGlowToLantern();
+
 	// ---- crouch camera (2026-11-28) ---------------------------------------
 	//
 	// The camera is a child of the capsule, so a crouch used to carry the

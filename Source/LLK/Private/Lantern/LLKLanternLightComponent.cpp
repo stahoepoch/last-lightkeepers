@@ -174,6 +174,30 @@ void ULLKLanternLightComponent::TickComponent(
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	TickFeel(DeltaTime);
+	TickSputter(DeltaTime);
+}
+
+void ULLKLanternLightComponent::TickSputter(float DeltaSeconds)
+{
+	if (!IsVisible())
+	{
+		SputterScaleThisFrame = 1.f;
+		return;
+	}
+
+	SputterSeconds += FMath::Max(0.f, DeltaSeconds);
+
+	// **Charge is infinite in the data today**, and there is no charge model
+	// in C++ at all, so this is the full-charge sputter. When a charge
+	// exists, pass its fraction here and nothing else needs to change.
+	constexpr float ChargeFraction = 1.f;
+	SputterScaleThisFrame = LLKLanternFeel::SputterScale(SputterSeconds, ChargeFraction, SputterRules);
+
+	// The VISIBLE intensity only. `ResolvedRules.Intensity` is untouched, and
+	// that - not the component's `Intensity` - is what `GetLitLightSources`
+	// reports, so the flicker cannot reach relic legibility, the Warden or a
+	// Sweeper.
+	SetIntensity(ResolvedRules.Intensity * SputterScaleThisFrame);
 }
 
 void ULLKLanternLightComponent::BeginPlay()

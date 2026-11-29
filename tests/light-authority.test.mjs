@@ -205,5 +205,34 @@ check(
     + "lantern's. GetGameplayRadiusCm is what that sentence means",
 );
 
+// ---- the dial and the sputter: perception reads the smoothed value -----
+//
+// Chris, 2026-11-28: "perception uses the smoothed value, not each flicker
+// frame." The sputter writes the component's VISIBLE intensity every frame;
+// the field must keep reading the authored, resolved one.
+{
+  check(
+    "GetLitLightSources reads the resolved intensity, not the flickering one",
+    /Source\.Intensity\s*=\s*Light->GetResolvedRules\(\)\.Intensity;/.test(storm)
+      && !/Source\.Intensity\s*=\s*Light->Intensity/.test(storm),
+    "Light->Intensity is what the sputter moves every frame",
+  );
+  check(
+    "and detectability comes from the active authored level",
+    /Source\.Detectability\s*=\s*Light->GetActiveLevel\(\)\.Detectability;/.test(storm),
+    "brighter is more visible because each level authors its own detectability, never because of a candela",
+  );
+  check(
+    "the sputter scales the visible intensity and never writes the rules",
+    /SetIntensity\(ResolvedRules\.Intensity \* SputterScaleThisFrame\)/.test(lightImpl)
+      && !/ResolvedRules\.Intensity\s*\*?=(?!=)/.test(lightImpl.replace(/SetIntensity\([^)]*\)/g, "")),
+    "a sputter that wrote ResolvedRules.Intensity would reach relic legibility through GetLitLightSources",
+  );
+  check(
+    "and the sputter is a pure function of time, charge and rules",
+    /LLK_API float SputterScale\(float TimeSeconds, float ChargeFraction, const FLLKLanternSputterRules& Rules\);/.test(feelHeader),
+  );
+}
+
 console.log(`\n${checks} checks, ${failures} failed`);
 process.exit(failures === 0 ? 0 : 1);
