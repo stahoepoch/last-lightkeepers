@@ -597,6 +597,42 @@ protected:
 	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 
+	// ---- exposure (2026-11-28) --------------------------------------------
+	//
+	// Chris: bounded, slow auto-exposure for gameplay - the eyes adjusting -
+	// while the screenshot and measurement tooling keeps the pinned values.
+	// The map's unbound PostProcessVolume still pins min = max (0.5 legacy
+	// luminance, `Tools/lock_boswells_exposure.py`); this camera override
+	// sits on top of it and widens that to a bounded band. Console variable
+	// `llk.Exposure.Pinned 1` turns the override off and hands the frame
+	// back to the map's pin, which is what `Tools/shoot_map.ps1` sets.
+	//
+	// **Legacy luminance, not EV100**: `ExtendDefaultLuminanceRange=0` in
+	// DefaultEngine.ini. The defaults below are one stop either side of the
+	// map's 0.5 pin.
+
+	/** Brightest the eye may adapt UP to in the dark. Lower = brighter dark rooms. */
+	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0.01"))
+	float ExposureMinBrightness = 0.25f;
+
+	/** Darkest the eye may adapt DOWN to near light. */
+	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0.01"))
+	float ExposureMaxBrightness = 1.0f;
+
+	/** Adaptation toward brighter scenes, in stops per second. Quicker, like a pupil closing. */
+	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0.01"))
+	float ExposureSpeedUp = 1.5f;
+
+	/** Adaptation toward darker scenes, in stops per second. Slow, like eyes getting used to the dark. */
+	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0.01"))
+	float ExposureSpeedDown = 0.35f;
+
+	/** Writes the bounded band onto the camera, or clears it when pinned. Local only. */
+	void ApplyExposurePolicy();
+
+	/** The `llk.Exposure.Pinned` value last applied, so Tick only reapplies on change. */
+	int32 AppliedExposurePinned = -1;
+
 public:
 	/**
 	 * What the keeper sounds like right now. `ILLKNoiseSource`.

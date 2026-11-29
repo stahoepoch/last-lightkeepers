@@ -29,6 +29,21 @@
 #include "LLKUnits.h"
 #include "Storm/LLKZonePressureSubsystem.h"
 #include "Net/UnrealNetwork.h"
+#include "HAL/IConsoleManager.h"
+
+namespace
+{
+	// `Tools/shoot_map.ps1` sets this to 1 so every measured still is taken at
+	// the map's pinned exposure, comparable with every still before it. Play
+	// leaves it at 0 and gets the bounded, slow band on the keeper's camera.
+	TAutoConsoleVariable<int32> CVarLLKExposurePinned(
+		TEXT("llk.Exposure.Pinned"),
+		0,
+		TEXT("1 = the keeper camera adds no exposure override, so the map's pinned ")
+		TEXT("PostProcessVolume values decide (measurement and screenshots). ")
+		TEXT("0 = bounded, slow auto-exposure for play."),
+		ECVF_Default);
+}
 
 ALLKCharacter::ALLKCharacter()
 {
@@ -260,6 +275,11 @@ void ALLKCharacter::Tick(float DeltaSeconds)
 
 	LanternPresentationSeconds += DeltaSeconds;
 
+	if (CVarLLKExposurePinned.GetValueOnGameThread() != AppliedExposurePinned)
+	{
+		ApplyExposurePolicy();
+	}
+
 	// Against the keeper's OWN walk speed, not a literal. This read `/ 448.f`
 	// until 2026-11-04, which was the authored walk at the time it was
 	// written and became half of it the moment the retune halved the scale -
@@ -341,6 +361,8 @@ void ALLKCharacter::BeginPlay()
 		}
 		MatchCoreGlowToLantern();
 	}
+
+	ApplyExposurePolicy();
 
 	if (Interactor != nullptr)
 	{
@@ -506,6 +528,41 @@ void ALLKCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAd
 		FirstPersonCamera->SetRelativeLocation(
 			FVector(0.f, 0.f, LLKLanternFeel::KeeperCameraRelativeZCm));
 	}
+}
+
+void ALLKCharacter::ApplyExposurePolicy()
+{
+	if (FirstPersonCamera == nullptr)
+	{
+		return;
+	}
+
+	const int32 Pinned = CVarLLKExposurePinned.GetValueOnGameThread();
+	AppliedExposurePinned = Pinned;
+
+	FPostProcessSettings& Settings = FirstPersonCamera->PostProcessSettings;
+	const float Low = FMath::Max(0.01f, FMath::Min(ExposureMinBrightness, ExposureMaxBrightness));
+	const float High = FMath::Max(Low, ExposureMaxBrightness);
+
+	Settings.bOverride_AutoExposureMethod = true;
+	Settings.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
+	Settings.bOverride_AutoExposureMinBrightness = true;
+	Settings.AutoExposureMinBrightness = Low;
+	Settings.bOverride_AutoExposureMaxBrightness = true;
+	Settings.AutoExposureMaxBrightness = High;
+	Settings.bOverride_AutoExposureSpeedUp = true;
+	Settings.AutoExposureSpeedUp = FMath::Max(0.01f, ExposureSpeedUp);
+	Settings.bOverride_AutoExposureSpeedDown = true;
+	Settings.AutoExposureSpeedDown = FMath::Max(0.01f, ExposureSpeedDown);
+
+	// Pinned: weight 0, so the camera contributes nothing and the map's
+	// unbound volume - min = max - is the whole answer, exactly as it was
+	// before this override existed.
+	FirstPersonCamera->PostProcessBlendWeight = Pinned != 0 ? 0.f : 1.f;
+
+	UE_LOG(LogLLK, Log, TEXT("ALLKCharacter: exposure %s (legacy luminance %.2f-%.2f, up %.2f, down %.2f stops/s)."),
+		Pinned != 0 ? TEXT("PINNED to the map's volume") : TEXT("bounded auto"),
+		Low, High, Settings.AutoExposureSpeedUp, Settings.AutoExposureSpeedDown);
 }
 
 void ALLKCharacter::OnLanternVisualStateChanged(bool bIsOn, ELLKLanternChangeReason Reason)
