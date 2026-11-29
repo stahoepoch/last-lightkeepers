@@ -1,5 +1,13 @@
 # You can hide in a rack now, and you can also see straight through it
 
+> **CORRECTED the same evening. Section 4 below was wrong.** The rack is not
+> see-through: 720 of 720 sight lines out of the middle of one at a
+> nine-year-old's eye are blocked by cloth, measured in the geometry rather
+> than guessed from a dark still. What was actually wrong is that **three of
+> the racks were invisible in game**, and the camera I used for the
+> screenshot was standing in one of them. See section 6, added below, and
+> `docs/FINDINGS-THE-RACK-WAS-NOT-SEE-THROUGH-IT-WAS-NOT-THERE.md`.
+
 **2026-11-28.** Chris, describing the store he had just walked:
 
 > *"i picture almost hiding in the circular clothes displays to escape
@@ -69,7 +77,10 @@ Pawn is not a trace channel in this project. Walk one in PIE before
 believing it.
 ```
 
-## 4. **The rack is see-through, and the collision box is lying for it**
+## 4. ~~The rack is see-through, and the collision box is lying for it~~
+
+**This section is wrong and is kept so the mistake is legible.** Section 6
+replaces it.
 
 `rack_outside.png` shows what `SM_BSW_RoundRack` actually is: a cruciform
 rail with a handful of garment panels hanging off the arms, 143 cm across.
