@@ -190,3 +190,34 @@ dock.
 
 Every box is `BoswellsSalesFloor_Fixtures.csv`. Names are research labels.
 They are not signs.
+
+### Twelve video clips, 2026-11-28
+
+Chris added twelve phone clips of a trading Boscov's and its mall to this
+folder: `PXL_20261128_*.mp4`, 11 min 40 s at 1920×1080, 1.7 GB in total.
+They are the first **moving** reference this project has had, which matters
+because a still photograph cannot tell you how far apart two things are when
+you walk between them.
+
+`BoscovsVideo_ContactSheet.jpg` is twelve frames from them, in the order the
+findings discuss: entrance, sleepwear aisle, the `juniors` column sign, the
+JCPenney mannequin group, a mannequin on its oak riser, menswear density from
+the escalator, a carpet-to-tile seam, the children's maroon carpet, the
+back-of-house fire shutter, the service elevator's `UL`/`LL` buttons, the
+dead mall corridor, and the mall concourse trusses.
+
+**The read-out is `docs/FINDINGS-TWELVE-MINUTES-OF-BOSCOVS.md`**, which
+covers the aisle width, the missing mannequin bases, the carpet palette, the
+four signage systems, the ceiling density, the service core, the mall, the
+entrance, and the fixture inventory. Its headline is that the opening map's
+`MAIN_AISLE_HALF_X = 900` puts an 18 m void up the middle of a store whose
+real main route is about 4 m, and that this is why a keeper on the spine
+never comes within a WindowWalker's wake range.
+
+Five of the twelve clips are not Boscov's: they are the mall concourse, an
+empty mall leg at closing, and a second anchor. Those three had no visual
+reference at all before now.
+
+These are composition, dimension and material references. **The trading-store
+light level in them is not the game's light level**, the same caveat as every
+earlier photo set here. They are not textures.
