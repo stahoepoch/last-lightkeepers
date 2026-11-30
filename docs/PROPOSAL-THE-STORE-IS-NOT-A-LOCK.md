@@ -139,6 +139,20 @@ Everything from D to H is the long version, and it is the one Chris described.
 
 ## 6. The third floor: it is already paid for
 
+> **CORRECTED 2026-11-30, hours after this was written.** More literally than
+> this section meant. The measurements below are right and the premise is
+> wrong: there is no need for a 30 cm slab on the z1050 ceiling, because
+> `BSW_REALITY_OFFICE_LEVEL` is already in the map at z **1120..1142** with
+> **345 cm clear** - 202 m2 of carpeted office floor, a shaft to 1488 and an
+> elevator door labelled OFFICE, built by
+> `Tools/repair_boswells_store_infrastructure.py` under a comment that says
+> what it is for in nearly Chris's words. **Nothing reached it.** The 402 cm
+> figure below is arithmetic for a floor nobody needed to build. See
+> `docs/FINDINGS-THE-THIRD-FLOOR-WAS-ALREADY-THERE.md` and decision row 97;
+> the atrium cap, the chandelier re-hang and the "already built" reading are
+> the parts of this section that stood.
+
+
 > *"The ceiling on the third floor needs to be dropped down where the
 > chandelier is so that that's all one level and then that spot above it would
 > actually be the third floor. So the second floor ceiling is going to be all
