@@ -595,3 +595,40 @@ position" forever, bought for 1.5 cm nobody can feel.
 No gameplay code was touched at any point. The pendulum work goes where he sent
 it — into the cosmetic model, `HANDOFF-CODEX-LANTERN-ANCHOR.md` §1b — where it
 has no gameplay consequence to fence and therefore needs no new seam.
+
+---
+
+## 98. The exposure lock, not the lights, decided how bright the store looked
+
+**2026-11-30. PROPOSED.** Chris, having asked about the lighting roughly twenty
+times: *"its still bright as all hell, and doesn't feel emergency at all, i've
+said this like 20 times, and each time it still stays the same?"*
+
+`BSW_EXPOSURE_LOCK` pinned `auto_exposure_min_brightness` ==
+`auto_exposure_max_brightness` == 0.5 legacy luminance — **EV100 2, three stops
+open from the lab's measured optimum of EV100 5** (row from commit `023f675`).
+Because min == max it is a lock, and a lock makes the image's brightness
+independent of what the lights do. Every previous fix moved the lights.
+
+The 0.5 was a **test candidate** from `lock_boswells_exposure.py`'s bounded
+sweep, saved into a shipping map. It was never re-measured because that tool
+and `audit_boswells_exposure.py` are both hard-wired to
+`LLK_Boswells_ApparelPass`, which is not the map that is played.
+
+**Decided here:** the lock stays, because auto-exposure is what makes a dark
+game look grey. The value is Chris's, taken from stills, and `BOSWELLS_EXPOSURE`
+makes it a one-command change. Left at **1.0 (EV100 3)** pending his walk.
+
+**Also closed, and each one was hiding the others:** nine interior lights at
+6–29 cd carried no circuit tag at all, so `ULLKPowerSubsystem` could not switch
+them off; ten emergency lights sat at 8.0 cd against a 1.31–3.0 band;
+`MI_LLK_Office_Wall` was 0.56 albedo; and the third floor's emergency lights
+were white rather than the project's (150, 178, 232).
+
+**This does not ratify a lantern change.** `grok/light-lantern-pass1` carries
+the lantern dial, the sputter, the lightning and the true nine-year-old eye
+height, unmerged and ten commits behind. Its exposure commit widens the pin to
+a band centred on the same unvalidated 0.5 and would not have fixed this.
+Merging it is a separate decision and Chris's to make.
+
+See `docs/FINDINGS-THE-EXPOSURE-CANCELLED-TWENTY-LIGHT-FIXES.md`.
