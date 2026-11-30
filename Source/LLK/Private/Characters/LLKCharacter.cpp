@@ -153,6 +153,30 @@ ALLKCharacter::ALLKCharacter()
 	LanternLight = CreateDefaultSubobject<ULLKLanternLightComponent>(TEXT("LanternLight"));
 	LanternLight->SetupAttachment(LanternAnchor);
 
+	// **A lantern hangs; it does not aim.** Chris, 2026-11-30: "the lantern is
+	// the problem, take it apart."
+	//
+	// Until now this inherited the camera's rotation, so the light pointed
+	// exactly where the keeper looked. That is a head torch. Everything else
+	// about the lantern - the warm colour, the hood in the data's own
+	// description, the glass and cage meshes on the character - describes a
+	// carried lamp, and the one property that decides whether it reads as one
+	// was the only one still saying flashlight.
+	//
+	// Pitched 60 degrees down. Not 90: a lamp carried at the side of the body
+	// hangs plumb but is held slightly ahead, and straight down would put the
+	// whole pool between the keeper's feet where his own body shadows it. At
+	// 60 the pool lands a metre or two in front, the hood's edge still reaches
+	// along the floor, and WHERE YOU LOOK STOPS DECIDING WHAT IS LIT - which
+	// is the actual change. A bubble you carry into a room, not a beam you
+	// point at it.
+	//
+	// Cosmetic by construction: `GetGameplayLightLocation` reads the anchor's
+	// location and never this component's transform, so nothing about reach,
+	// detectability, relic legibility or what the Sweeper notices moves by a
+	// centimetre. Only the shape of the light does.
+	LanternLight->SetRelativeRotation(FRotator(-60.f, 0.f, 0.f));
+
 	// A visible instrument before authored art exists. This is intentionally
 	// simple hard-surface assembly, not a disguised final asset: the player
 	// needs a base, glass chamber, cage and handle in frame so the light reads
@@ -588,8 +612,7 @@ void ALLKCharacter::ApplyExposurePolicy()
 	// because the tools pointed at a different map. A number that must agree
 	// with another number, kept in two places, disagrees the first time
 	// either one moves. So the pin is READ, and the band is expressed as what
-	// it actually is - a number of stops either side of whatever the map
-	// says.
+	// it actually is - a number of stops away from whatever the map says.
 	float Pin = 0.f;
 	float PinPriority = -FLT_MAX;
 	if (const UWorld* World = GetWorld())
@@ -630,13 +653,35 @@ void ALLKCharacter::ApplyExposurePolicy()
 	AppliedExposureOffsetStops = OffsetStops;
 	Pin *= FMath::Pow(2.f, OffsetStops);
 
-	const float Stops = FMath::Max(0.f, ExposureStopsEitherSide);
+	// **The band is one-sided, and this is the whole of "still bright".**
+	//
+	// Chris walked the store at a map pin of 1.0 and reported it bright
+	// anyway. He was right, and the pin was never reaching him: a legacy
+	// luminance is the brightness the camera is ADAPTED FOR, so the band's
+	// LOW end is its BRIGHT end. With a symmetric band the low end sat at
+	// `Pin / 2` = 0.5 - and 0.5 is EV100 2, the exact value this whole pass
+	// has been removing. In a dark room the measured luminance falls below
+	// the floor, gets clamped to it, and the frame comes back at the old
+	// brightness. The pin only governed scenes bright enough not to hit it,
+	// which in a powered-down department store is none of them.
+	//
+	// Worse, the stills were taken PINNED (`shoot_map` sets
+	// `llk.Exposure.Pinned 1`), so every picture sent to him was darker than
+	// the store he actually walked. Measured on the same camera and shot:
+	// pinned 518 KB, banded 810 KB.
+	//
+	// So the eye may adapt DOWN toward light and never UP into the dark. That
+	// is also the honest version of the effect: walking into a lit room makes
+	// you squint, and walking into a dark one does not hand you night vision.
+	// The dark now renders at the pin, which is the number that was chosen
+	// for it.
+	const float Stops = FMath::Max(0.f, ExposureStopsDarker);
 	float Low = FMath::Max(0.01f, FMath::Min(ExposureMinBrightness, ExposureMaxBrightness));
 	float High = FMath::Max(Low, ExposureMaxBrightness);
 	const bool bFromPin = Pin > 0.f;
 	if (bFromPin)
 	{
-		Low = FMath::Max(0.01f, Pin / FMath::Pow(2.f, Stops));
+		Low = FMath::Max(0.01f, Pin);
 		High = FMath::Max(Low, Pin * FMath::Pow(2.f, Stops));
 	}
 
@@ -660,10 +705,10 @@ void ALLKCharacter::ApplyExposurePolicy()
 	// a copy nobody can detect is the problem, and a copy that announces
 	// itself is a fallback.
 	UE_LOG(LogLLK, Log,
-		TEXT("ALLKCharacter: exposure %s, %s (legacy luminance %.3f-%.3f, %.2f stop(s) either side of %s, ")
+		TEXT("ALLKCharacter: exposure %s, %s (legacy luminance %.3f-%.3f, may darken %.2f stop(s) from %s, never brighten past it, ")
 		TEXT("up %.2f, down %.2f stops/s)."),
 		Pinned != 0 ? TEXT("PINNED to the map's volume") : TEXT("bounded auto"),
-		bFromPin ? TEXT("bracketing the map's pin") : TEXT("on DECLARED FALLBACKS - no unbound pinned volume found"),
+		bFromPin ? TEXT("floored at the map's pin") : TEXT("on DECLARED FALLBACKS - no unbound pinned volume found"),
 		Low, High, Stops,
 		bFromPin ? *FString::Printf(TEXT("%.3f%s"), Pin,
 			FMath::IsNearlyZero(OffsetStops)

@@ -43,7 +43,9 @@
     "_radiusNote": "THE NUMBER THIS BLOCK EXISTS FOR. Read against data/enemies.json: aggroRadiusDark is 12 and aggroRadiusLit is 38, so at 30 a lit keeper is noticed from 8 studs BEYOND the edge of their own light. That asymmetry is row 5's trade made physical - light reveals value and attracts danger, and the danger arrives from the dark you just announced yourself to. Raising this above 38 inverts it: you would see patrols before they aggro, and light would become pure advantage. 30 was the placeholder's value and is kept as the initial data value rather than retuned in the same change that moved it.",
 
     "coneAngleDegrees": 110,
-    "_coneNote": "The OUTER cone of the electric lantern's working aperture. It is deliberately broad enough to read as a hooded carried source rather than a flashlight beam, while still leaving darkness outside the keeper's chosen direction. The inner cone is deliberately NOT here - it only softens the falloff and changes nothing about reach.",
+    "_coneNote": "The OUTER cone of the lantern's HOOD, full beam. The inner cone is deliberately NOT here - it only softens the falloff and changes nothing about reach.",
+
+    "_coneWidenedNote": "WIDENED 2026-11-30, Chris: \"the lantern is the problem, take it apart.\" The note above claimed these were \"broad enough to read as a hooded carried source rather than a flashlight beam\". They were not, and the claim is what kept anyone from checking: Unreal takes a HALF angle, so the default Working level's 72 was a 36-degree half-angle, which is a torch. The same pass that fixed the 110-renders-as-177 bug (d65f19b) correctly halved the number and incidentally turned the lantern into a flashlight, because nothing re-asked what shape a lantern is. Paired with the light now being pitched 60 degrees down instead of pointing where the keeper looks, these are hood apertures: 80 is a hood nearly closed, 130 is the working lamp, 170 is the hood lifted and light going almost everywhere. SEEDS, not locks - Chris's to turn. Reach and detectability are untouched, so no enemy balance moves with this.",
 
     "intensity": 25,
     "_intensityNote": "Unreal candelas. Tuned in the enclosed walk lab under the current Lumen baseline: 250cd read as a flashlight and overexposed nearby relics; 25cd gives a carried electric lantern a readable pool without whitening the room. Intensity is visual-only: detectability and gameplay reach are authored separately, so this can be tuned by eye without changing enemy balance.",
@@ -54,9 +56,9 @@
 
     "castsShadows": true,
     "levels": [
-      { "name": "Hooded", "radiusStuds": 8, "coneAngleDegrees": 44, "detectability": 0.20 },
-      { "name": "Working", "radiusStuds": 20, "coneAngleDegrees": 72, "detectability": 0.55 },
-      { "name": "Open", "radiusStuds": 30, "coneAngleDegrees": 100, "detectability": 1.00 }
+      { "name": "Hooded", "radiusStuds": 8, "coneAngleDegrees": 80, "detectability": 0.20 },
+      { "name": "Working", "radiusStuds": 20, "coneAngleDegrees": 130, "detectability": 0.55 },
+      { "name": "Open", "radiusStuds": 30, "coneAngleDegrees": 170, "detectability": 1.00 }
     ],
     "defaultLevel": "Working",
     "_levelsNote": "ADDED 2026-11-28 for the brightness dial (Chris: 'the Lantern gets a brightness dial'). The three rows are Chris's seeds from docs/HANDOFF-CODEX-LANTERN-LEVELS.md - SEED, NOT LOCK. Ordered dim to bright; brighter is more visible because each row carries its own authored detectability, which GetLitLightSources reports and Sweeper notice reads (17.2 / 26.3 / 38.0 studs). intensity, warmColor and castsShadows above stay shared by every level on purpose. Once DA_Lantern is reimported, radiusStuds and coneAngleDegrees above are superseded by the active level: the default lantern then reaches 20 studs with a 72-degree cone, not 30 and 110, and Open is today's reach.",

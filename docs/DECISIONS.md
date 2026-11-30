@@ -634,3 +634,49 @@ a band centred on the same unvalidated 0.5 and would not have fixed this.
 Merging it is a separate decision and Chris's to make.
 
 See `docs/FINDINGS-THE-EXPOSURE-CANCELLED-TWENTY-LIGHT-FIXES.md`.
+
+---
+
+## 99. The dark was floored a stop brighter than the pin, and the lantern was a torch
+
+**2026-11-30. PROPOSED.** Chris, after walking the store at a map pin of 1.0:
+*"the lantern is the problem, take it apart. the darkness in general in
+boswells is still bright."* Both were right and they were separate faults.
+
+**The dark.** A legacy luminance is the brightness the camera is ADAPTED FOR,
+so a band's LOW end is its BRIGHT end. `ALLKCharacter`'s band was symmetric -
+one stop either side of the pin - which put its bright end at **0.5, the exact
+value row 98 removed**. In a dark room the measured luminance always clamps to
+that end, so the pin governed only scenes bright enough never to reach it,
+which in a powered-down department store is none of them. **The stills were
+taken pinned** (`shoot_map` sets `llk.Exposure.Pinned 1`), so every picture
+sent to Chris was darker than the store he walked: 518 KB pinned against
+810 KB banded, same camera, same shot.
+
+The band is now one-sided. The eye may adapt DOWN toward light and never UP
+into the dark, which is also the honest asymmetry: a bright room makes you
+squint, a dark one does not grant night vision.
+
+**The lantern.** It was a `USpotLightComponent` inheriting the camera's
+rotation, so it pointed exactly where the keeper looked, with the default
+level at a 72-degree full beam — a **36-degree half-angle**, which is a torch.
+`data/lantern.json`'s own note claimed the cone was *"broad enough to read as
+a hooded carried source rather than a flashlight beam"*, and that sentence is
+what stopped anyone checking. Commit `d65f19b` correctly halved 110 into
+Unreal's half-angle convention and, in doing so, turned the lantern into a
+flashlight, because nothing re-asked what shape a lantern is.
+
+Taken apart: pitched **60 degrees down** so it hangs rather than aims, hood
+apertures widened to 80 / 130 / 170, a 6 cm source radius so shadow edges
+soften with distance, and the bright core cut from a quarter of the beam to an
+eighth so the pool has no rim. **Where you look no longer decides what is
+lit.**
+
+**No balance moved.** Reach, detectability and `GetGameplayLightLocation` are
+untouched; only the shape of the light changed. Inverse-square falloff was
+left ON deliberately — turning it off is the obvious way to shape a pool and
+would un-pin the candela unit, re-creating the bug where an authored 6
+rendered as nothing while every log line said the lantern was on.
+
+The apertures are **seeds, not locks** (row 55; lanes currently Claude's by
+Chris's standing override). Nobody has walked any of it.

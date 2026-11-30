@@ -40,6 +40,30 @@ ULLKLanternLightComponent::ULLKLanternLightComponent()
 	// somebody flipped a project setting.
 	IntensityUnits = ELightUnits::Candelas;
 
+	// **A lantern is a glowing object, not a point.** 2026-11-30.
+	//
+	// A zero source radius casts razor-edged shadows, which is what a laser
+	// pointer does and what a flame in a glass box emphatically does not. Six
+	// centimetres is roughly the mantle inside the cage mesh the character
+	// already carries, and it buys the thing that actually reads as lantern
+	// light: shadow edges that soften with distance, so a rack two metres
+	// away throws a soft bar and the same rack at eight throws nothing
+	// legible at all.
+	//
+	// Cosmetic. It changes no reach and no detectability - those are authored
+	// in `data/lantern.json` and resolved through `ResolvedRules`.
+	SourceRadius = 6.f;
+	SoftSourceRadius = 10.f;
+
+	// Inverse-square falloff is left ON deliberately, and this comment is
+	// here because turning it off is the obvious way to shape a pool and
+	// would re-break the worst bug this class ever had. `IntensityUnits =
+	// Candelas` only means anything under inverse-square; without it the
+	// intensity goes back to a unitless scale whose normal value is five
+	// thousand, which is how an authored 6 once rendered as nothing at all
+	// while every log line said the lantern was on. The pool is shaped with
+	// the hood and the reach, not by changing what the numbers mean.
+
 	// The declared fallbacks, mirroring `data/lantern.json`'s `light` block.
 	// Set here rather than as member initialisers so there is exactly one
 	// place to compare against the JSON when either moves.

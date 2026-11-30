@@ -305,9 +305,24 @@ check(
     "a volume that already carries a band is not a pin and must not be widened again",
   );
   check(
-    "and the band is expressed in stops either side of it",
-    /ExposureStopsEitherSide/.test(policy) && /Pin \/ FMath::Pow\(2\.f, Stops\)/.test(policy),
+    "and the band is expressed in stops from it",
+    /ExposureStopsDarker/.test(policy) && /Pin \* FMath::Pow\(2\.f, Stops\)/.test(policy),
     "stops are what the relationship actually is; two luminances are a copy of it",
+  );
+  // **The band may not brighten past the pin.** A legacy luminance is the
+  // brightness the camera is adapted FOR, so the LOW end is the BRIGHT end.
+  // While the band was symmetric its low end sat at Pin/2 - and in a dark
+  // store the measured luminance always clamps to the low end, so the pin
+  // never reached the player and the dark rendered a stop brighter than
+  // whatever the map said. Chris walked it and said "still bright", which is
+  // the only reason this was found. A symmetric band would be silent again.
+  check(
+    "the dark can never render brighter than the map's pin",
+    /Low = FMath::Max\(0\.01f, Pin\);/.test(policy)
+      && !/Pin \/ FMath::Pow/.test(policy),
+    "dividing the pin puts the band's bright end below it, which is exactly " +
+      "the value this whole pass removed. The eye may adapt down toward " +
+      "light and must never adapt up into the dark",
   );
   check(
     "the absolute values survive only as declared fallbacks",

@@ -102,13 +102,29 @@ bool FLLKLanternLightTest::RunTest(const FString& Parameters)
 	//    stop agreeing and this fails instead of the image quietly changing.
 	TestEqual(TEXT("and the renderer is not clamping it"),
 		Light->GetEffectiveOuterConeDegrees(), Light->OuterConeAngle, 0.05f);
-	TestTrue(TEXT("so the drawn beam is the authored one, not a hemisphere"),
+	//    **This guards the FALLBACK beam, and that is now the whole of its
+	//    scope.** It was written when 110 was the only authored cone and a
+	//    hemisphere could only mean the clamp bug of d65f19b. Since
+	//    2026-11-30 the authored LEVELS are hood apertures - Open is 170,
+	//    which IS very nearly a hemisphere and is meant to be: the hood
+	//    lifted off a carried lamp throws light in almost every direction.
+	//    So the distinction this line now makes is between a hemisphere
+	//    nobody asked for, reached by a silent clamp, and one that is
+	//    authored on purpose. The fallback is the former's territory.
+	TestTrue(TEXT("so the drawn fallback beam is the authored one, not a clamped hemisphere"),
 		Light->GetEffectiveOuterConeDegrees() * 2.f < 170.f);
 
-	//    The ratio the halving must not have changed: a quarter of the beam
-	//    is the bright core, not half of it.
-	TestEqual(TEXT("the inner cone is still a quarter of the outer"),
-		Light->InnerConeAngle / Light->OuterConeAngle, 0.24f, 0.001f);
+	//    The bright core as a fraction of the beam.
+	//
+	//    **0.24 -> 0.12 on 2026-11-30**, with the expectation moved rather
+	//    than loosened, the way tests/movement.test.mjs's ratio was. Chris:
+	//    "the lantern is the problem, take it apart." With the light pitched
+	//    60 degrees down and the hood opened, a quarter of the aperture at
+	//    full brightness lands as a bright disc on the floor with a visible
+	//    rim - a spotlight's hot spot, which is exactly the read being
+	//    removed. Halving it puts nearly the whole pool in the gradient.
+	TestEqual(TEXT("the inner cone is an eighth of the outer, so the pool has no rim"),
+		Light->InnerConeAngle / Light->OuterConeAngle, 0.12f, 0.001f);
 
 	TestEqual(TEXT("intensity reached the light"), Light->Intensity, 25.f);
 

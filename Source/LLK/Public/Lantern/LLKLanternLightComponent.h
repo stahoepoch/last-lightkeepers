@@ -203,7 +203,14 @@ public:
 	// Keep the fully-lit centre deliberately small. The outer cone remains the
 	// authored gameplay reach; this only gives its edge room to fall off like a
 	// lantern instead of presenting a hard flashlight core.
-	float InnerConeFraction = 0.24f;
+	//
+	// **0.24 -> 0.12 on 2026-11-30.** With the light pitched down and the hood
+	// opened, a quarter of the aperture at full brightness is a bright disc on
+	// the floor with a visible rim - a spotlight's hot spot, which is the exact
+	// read being removed. Halving it puts almost the whole pool in the
+	// gradient, so the light has no edge to find and simply gets dimmer the
+	// further out you look, which is what a flame behind glass does.
+	float InnerConeFraction = 0.12f;
 
 	/**
 	 * The outer cone the RENDERER will use, in degrees, after Unreal's clamp.

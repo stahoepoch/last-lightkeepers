@@ -619,14 +619,22 @@ protected:
 	// the unbound pinned volume and brackets whatever it finds.
 
 	/**
-	 * How far the eye may adapt either side of the map's pin, in stops.
+	 * How far the eye may adapt DOWN toward light, in stops. It never adapts up.
 	 *
-	 * One stop is the authored starting point and the only number here that
-	 * is a judgement rather than a consequence. Zero would make the camera
-	 * agree exactly with the map and the adaptation disappear.
+	 * **One-sided since 2026-11-30, and that is the fix for "still bright".**
+	 * This was "either side", which put the band's bright end a stop below
+	 * the pin - at 0.5, the exact legacy luminance this whole pass existed to
+	 * get rid of. A dark room clamps to that end, so the pin never reached
+	 * the player and the dark rendered at the old value no matter what the
+	 * map said.
+	 *
+	 * The pin is now the floor: the dark renders at the number chosen for it,
+	 * and only a LIT scene may pull the exposure further down. That is the
+	 * honest asymmetry too - bright rooms make you squint, dark ones do not
+	 * grant night vision.
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0"))
-	float ExposureStopsEitherSide = 1.0f;
+	float ExposureStopsDarker = 2.0f;
 
 	/**
 	 * Declared fallback: brightest the eye may adapt UP to when no pin is found.
