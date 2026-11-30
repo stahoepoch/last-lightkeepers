@@ -658,6 +658,9 @@ protected:
 	/** The `llk.Exposure.Pinned` value last applied, so Tick only reapplies on change. */
 	int32 AppliedExposurePinned = -1;
 
+	/** The `llk.Exposure.Offset` value last applied, for the same reason. NaN-safe sentinel. */
+	float AppliedExposureOffsetStops = -999.f;
+
 public:
 	/**
 	 * What the keeper sounds like right now. `ILLKNoiseSource`.

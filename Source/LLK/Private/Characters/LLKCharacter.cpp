@@ -38,6 +38,31 @@ namespace
 	// `Tools/shoot_map.ps1` sets this to 1 so every measured still is taken at
 	// the map's pinned exposure, comparable with every still before it. Play
 	// leaves it at 0 and gets the bounded, slow band on the keeper's camera.
+	// **The dial Chris turns while he is standing in the room.**
+	//
+	// The exposure has been wrong for twenty rounds, and every one of those
+	// rounds was somebody away from the game choosing a number, saving a map
+	// and asking him to look. This makes the question answerable from inside
+	// the store: walk to the spot that feels wrong, type one line, see it
+	// change on the next frame, and the answer is a judgement made where the
+	// judgement belongs rather than a guess made in a tool.
+	//
+	// It shifts the whole band in STOPS, which is the unit the eye actually
+	// works in: +1 is half as much light reaching the film and a darker
+	// picture, -1 is twice as much and a brighter one. The map's pin is still
+	// the authority; this offsets what the camera brackets around it and
+	// writes nothing to disk, so nothing here can quietly become the shipped
+	// value. When he picks one, it goes into the map through
+	// `BOSWELLS_EXPOSURE` and this returns to 0.
+	TAutoConsoleVariable<float> CVarLLKExposureOffsetStops(
+		TEXT("llk.Exposure.Offset"),
+		0.f,
+		TEXT("Shifts the keeper camera's exposure band, in stops, around the map's pin. ")
+		TEXT("POSITIVE IS DARKER (+1 = one stop down, half the light). Live, not saved. ")
+		TEXT("Try 0.5, 1, 1.5, 2 while walking, then put the chosen value in the map ")
+		TEXT("with BOSWELLS_EXPOSURE and set this back to 0."),
+		ECVF_Cheat);
+
 	TAutoConsoleVariable<int32> CVarLLKExposurePinned(
 		TEXT("llk.Exposure.Pinned"),
 		0,
@@ -277,7 +302,13 @@ void ALLKCharacter::Tick(float DeltaSeconds)
 
 	LanternPresentationSeconds += DeltaSeconds;
 
-	if (CVarLLKExposurePinned.GetValueOnGameThread() != AppliedExposurePinned)
+	// Either dial, so turning the offset shows up on the next frame rather
+	// than on the next time something else happened to re-apply the policy -
+	// a live dial that needs an unrelated event to take effect is a dial that
+	// reads as broken.
+	if (CVarLLKExposurePinned.GetValueOnGameThread() != AppliedExposurePinned
+		|| !FMath::IsNearlyEqual(CVarLLKExposureOffsetStops.GetValueOnGameThread(),
+								 AppliedExposureOffsetStops, 0.001f))
 	{
 		ApplyExposurePolicy();
 	}
@@ -591,6 +622,14 @@ void ALLKCharacter::ApplyExposurePolicy()
 		}
 	}
 
+	// Positive is darker. A legacy luminance is the brightness the camera is
+	// adapted FOR, so doubling it is one stop down - which is why this
+	// multiplies rather than divides, and why the help text says so in words
+	// as well as in a sign.
+	const float OffsetStops = CVarLLKExposureOffsetStops.GetValueOnGameThread();
+	AppliedExposureOffsetStops = OffsetStops;
+	Pin *= FMath::Pow(2.f, OffsetStops);
+
 	const float Stops = FMath::Max(0.f, ExposureStopsEitherSide);
 	float Low = FMath::Max(0.01f, FMath::Min(ExposureMinBrightness, ExposureMaxBrightness));
 	float High = FMath::Max(Low, ExposureMaxBrightness);
@@ -626,7 +665,12 @@ void ALLKCharacter::ApplyExposurePolicy()
 		Pinned != 0 ? TEXT("PINNED to the map's volume") : TEXT("bounded auto"),
 		bFromPin ? TEXT("bracketing the map's pin") : TEXT("on DECLARED FALLBACKS - no unbound pinned volume found"),
 		Low, High, Stops,
-		bFromPin ? *FString::Printf(TEXT("%.3f"), Pin) : TEXT("nothing"),
+		bFromPin ? *FString::Printf(TEXT("%.3f%s"), Pin,
+			FMath::IsNearlyZero(OffsetStops)
+				? TEXT("")
+				: *FString::Printf(TEXT(" (map pin shifted %+.2f stop(s) by llk.Exposure.Offset)"),
+								   OffsetStops))
+				 : TEXT("nothing"),
 		Settings.AutoExposureSpeedUp, Settings.AutoExposureSpeedDown);
 }
 
