@@ -71,7 +71,14 @@ namespace LLKLightFieldOcclusionFixture
 		}
 	};
 
-	FLLKLightSource Lantern(const FVector& Where, const float Detectability = 1.f,
+	// Named `LitLantern` rather than `Lantern` because `LLKLanternLevelTest`
+	// declares a `Lantern` fixture in an ANONYMOUS namespace, which is visible
+	// at global scope in whichever unity blob the two files land in together.
+	// With `using namespace` in `RunTest`, both candidates are then equally
+	// visible and every call is ambiguous - a build failure that depends on
+	// how many test files exist, which is why it appeared when an unrelated
+	// test was added rather than when this one was written.
+	FLLKLightSource LitLantern(const FVector& Where, const float Detectability = 1.f,
 		const float RadiusCm = 840.f)
 	{
 		FLLKLightSource Source;
@@ -99,11 +106,11 @@ bool FLLKLightFieldOcclusionTest::RunTest(const FString&)
 	const FVector East(400.f, 0.f, 0.f);
 
 	TArray<FLLKLightSource> Both;
-	Both.Add(Lantern(West));
-	Both.Add(Lantern(East));
+	Both.Add(LitLantern(West));
+	Both.Add(LitLantern(East));
 
 	TArray<FLLKLightSource> OnlyWest;
-	OnlyWest.Add(Lantern(West));
+	OnlyWest.Add(LitLantern(West));
 
 	const float Unoccluded = LLKLightField::DetectabilityAt(Both, Machine);
 	const float OneLantern = LLKLightField::DetectabilityAt(OnlyWest, Machine);
@@ -151,7 +158,7 @@ bool FLLKLightFieldOcclusionTest::RunTest(const FString&)
 	// states cannot be collapsed into two anywhere in the loop.
 	TArray<FLLKLightSource> Three = Both;
 	const FVector North(0.f, 400.f, 0.f);
-	Three.Add(Lantern(North));
+	Three.Add(LitLantern(North));
 
 	FBlockList Mixedy;
 	Mixedy.Blocked.Add(East);
@@ -162,9 +169,9 @@ bool FLLKLightFieldOcclusionTest::RunTest(const FString&)
 	// ---- the existing guards run before the trace -----------------------
 
 	TArray<FLLKLightSource> WithDuds;
-	WithDuds.Add(Lantern(West));
-	WithDuds.Add(Lantern(East, 0.f));            // hooded to nothing
-	WithDuds.Add(Lantern(North, 1.f, 0.f));      // no reach
+	WithDuds.Add(LitLantern(West));
+	WithDuds.Add(LitLantern(East, 0.f));            // hooded to nothing
+	WithDuds.Add(LitLantern(North, 1.f, 0.f));      // no reach
 
 	FBlockList Counting;
 	const float Guarded =
@@ -179,7 +186,7 @@ bool FLLKLightFieldOcclusionTest::RunTest(const FString&)
 	TArray<FLLKLightSource> Crowd;
 	for (int32 Index = 0; Index < 8; ++Index)
 	{
-		Crowd.Add(Lantern(FVector(0.f, 0.f, static_cast<float>(Index))));
+		Crowd.Add(LitLantern(FVector(0.f, 0.f, static_cast<float>(Index))));
 	}
 	TestEqual(TEXT("eight lanterns on top of a machine still clamp at 1"),
 		LLKLightField::DetectabilityAtVisible(Crowd, Machine, &AllClear), 1.f);
