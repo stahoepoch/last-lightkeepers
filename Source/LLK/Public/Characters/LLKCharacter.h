@@ -578,6 +578,86 @@ protected:
 	 */
 	float LanternPresentationSeconds = 0.f;
 
+	/**
+	 * The core glow's authored brightness, captured so the sputter can scale
+	 * it with the spot and the two read as one bulb. Cosmetic.
+	 */
+	float LanternCoreGlowBaseCd = 15.f;
+
+	/** Copies the spot's warm colour and this frame's sputter onto both core glows. */
+	void MatchCoreGlowToLantern();
+
+	// ---- crouch camera (2026-11-28) ---------------------------------------
+	//
+	// The camera is a child of the capsule, so a crouch used to carry the
+	// STANDING offset down with the shrunken capsule and put the eye 20 cm
+	// above the crouched body. It now snaps to
+	// `KeeperCrouchedCameraRelativeZCm` and back. A snap, not an ease:
+	// LanternAnchor, the gameplay light position, hangs off this camera.
+	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+
+	// ---- exposure (2026-11-28) --------------------------------------------
+	//
+	// Chris: bounded, slow auto-exposure for gameplay - the eyes adjusting -
+	// while the screenshot and measurement tooling keeps the pinned values.
+	// The map's unbound PostProcessVolume still pins min = max (0.5 legacy
+	// luminance, `Tools/lock_boswells_exposure.py`); this camera override
+	// sits on top of it and widens that to a bounded band. Console variable
+	// `llk.Exposure.Pinned 1` turns the override off and hands the frame
+	// back to the map's pin, which is what `Tools/shoot_map.ps1` sets.
+	//
+	// **Legacy luminance, not EV100**: `ExtendDefaultLuminanceRange=0` in
+	// DefaultEngine.ini.
+	//
+	// **The band is derived from the map's pin at runtime, not typed here.**
+	// Until 2026-11-30 these were two absolute numbers whose own comment said
+	// they were "one stop either side of the map's 0.5 pin" - a sentence, and
+	// nothing else, holding them to it. The pin then moved to 1.0 and these
+	// did not, which would have let the camera open a stop BRIGHTER than the
+	// value it exists to bracket, silently. `ApplyExposurePolicy` now reads
+	// the unbound pinned volume and brackets whatever it finds.
+
+	/**
+	 * How far the eye may adapt either side of the map's pin, in stops.
+	 *
+	 * One stop is the authored starting point and the only number here that
+	 * is a judgement rather than a consequence. Zero would make the camera
+	 * agree exactly with the map and the adaptation disappear.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0"))
+	float ExposureStopsEitherSide = 1.0f;
+
+	/**
+	 * Declared fallback: brightest the eye may adapt UP to when no pin is found.
+	 *
+	 * Used only when the level carries no unbound volume with min == max -
+	 * a test map, or a map that has not been through
+	 * `Tools/fix_boswells_dark_store.py`. The log line says which source won,
+	 * the same way the lantern's does, because a copy nobody can detect is
+	 * the problem and a copy that announces itself is a fallback.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0.01"))
+	float ExposureMinBrightness = 0.5f;
+
+	/** Declared fallback: darkest the eye may adapt DOWN to. See above. */
+	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0.01"))
+	float ExposureMaxBrightness = 2.0f;
+
+	/** Adaptation toward brighter scenes, in stops per second. Quicker, like a pupil closing. */
+	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0.01"))
+	float ExposureSpeedUp = 1.5f;
+
+	/** Adaptation toward darker scenes, in stops per second. Slow, like eyes getting used to the dark. */
+	UPROPERTY(EditDefaultsOnly, Category = "LLK|Exposure", meta = (ClampMin = "0.01"))
+	float ExposureSpeedDown = 0.35f;
+
+	/** Writes the bounded band onto the camera, or clears it when pinned. Local only. */
+	void ApplyExposurePolicy();
+
+	/** The `llk.Exposure.Pinned` value last applied, so Tick only reapplies on change. */
+	int32 AppliedExposurePinned = -1;
+
 public:
 	/**
 	 * What the keeper sounds like right now. `ILLKNoiseSource`.
@@ -729,11 +809,30 @@ protected:
 	void OnJumpStarted();
 	void OnJumpStopped();
 	void OnLanternToggled();
+	void OnLanternDial(const FInputActionValue& Value);
 	void OnInteract();
 	void OnInteractReleased();
 
 	UPROPERTY()
 	FLLKInputBindings ActiveBindings;
+
+	/**
+	 * The brightness dial's action and its own mapping context, kept OUT of
+	 * `FLLKInputBindings` on purpose. That struct is all-or-nothing, and a
+	 * new required member would make every authored asset set "incomplete"
+	 * and silently drop the player onto the transient fallback. So the dial
+	 * is a second, transient context added on top of whichever set resolved:
+	 * mouse wheel, plus Q (dimmer) and R (brighter) for a trackpad.
+	 */
+	UPROPERTY()
+	TObjectPtr<UInputAction> LanternDialAction;
+
+	UPROPERTY()
+	TObjectPtr<UInputMappingContext> LanternDialContext;
+
+	/** Builds the dial's transient action and context. Static so a test can read it. */
+	static void BuildLanternDialBindings(UObject* Outer, TObjectPtr<UInputAction>& OutAction,
+		TObjectPtr<UInputMappingContext>& OutContext);
 
 	UPROPERTY(VisibleInstanceOnly, Category = "LLK|Input")
 	ELLKInputSource InputSource = ELLKInputSource::Unresolved;

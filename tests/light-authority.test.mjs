@@ -205,5 +205,121 @@ check(
     + "lantern's. GetGameplayRadiusCm is what that sentence means",
 );
 
+// ---- lightning: the one amendment, held to its limits -------------------
+//
+// Chris, 2026-11-28: "lightning flashes DO make the player visible to
+// enemies." That amends the locked rule in docs/FIXTURE-LIGHT-CONTRACT.md
+// ("only the keeper's lantern joins LLKLightField"), and only narrowly. Each
+// limit is one line that a later edit could quietly widen, so each is a grep.
+{
+  const contract = read("docs", "FIXTURE-LIGHT-CONTRACT.md");
+  const flashBlock = (storm.match(/IsFlashWindow\(\)\)[\s\S]*?Sources\.Add\(Flash\);/) || [""])[0];
+
+  check(
+    "the light field adds lightning only inside the flash window",
+    /Lightning != nullptr && Lightning->IsFlashWindow\(\)/.test(storm) && flashBlock.length > 0,
+    "the surge, the stutter and the brownout are fixture light. Only the flash makes a keeper visible",
+  );
+  check(
+    "and a flash source is detectability only: intensity 0",
+    /Flash\.Intensity\s*=\s*0\.f;/.test(flashBlock),
+    "the brightness sums skip a zero-intensity source, which is what keeps a "
+      + "flash from making relics legible or giving the Warden a brightest position",
+  );
+  check(
+    "and its detectability is the authored, clamped flash value",
+    /Flash\.Detectability\s*=\s*FMath::Clamp\(StormRules\.FlashDetectability, 0\.f, 1\.f\);/.test(flashBlock),
+  );
+  check(
+    "and nothing else in the light field is a fixture",
+    !/ALight|TActorIterator<ALight>|LLK_Mains|LLK_StormFlash/.test(storm),
+    "a mains fixture in GetLitLightSources would be the lure the contract forbids",
+  );
+  check(
+    "the contract records the amendment, scoped to flashes",
+    /AMENDED 2026-11-28/.test(contract) && /flash window/i.test(contract)
+      && /detectability only/i.test(contract),
+    "a locked rule changed in code but not in its document is two rules",
+  );
+}
+
+// ---- the dial and the sputter: perception reads the smoothed value -----
+//
+// Chris, 2026-11-28: "perception uses the smoothed value, not each flicker
+// frame." The sputter writes the component's VISIBLE intensity every frame;
+// the field must keep reading the authored, resolved one.
+{
+  check(
+    "GetLitLightSources reads the resolved intensity, not the flickering one",
+    /Source\.Intensity\s*=\s*Light->GetResolvedRules\(\)\.Intensity;/.test(storm)
+      && !/Source\.Intensity\s*=\s*Light->Intensity/.test(storm),
+    "Light->Intensity is what the sputter moves every frame",
+  );
+  check(
+    "and detectability comes from the active authored level",
+    /Source\.Detectability\s*=\s*Light->GetActiveLevel\(\)\.Detectability;/.test(storm),
+    "brighter is more visible because each level authors its own detectability, never because of a candela",
+  );
+  check(
+    "the sputter scales the visible intensity and never writes the rules",
+    /SetIntensity\(ResolvedRules\.Intensity \* SputterScaleThisFrame\)/.test(lightImpl)
+      && !/ResolvedRules\.Intensity\s*\*?=(?!=)/.test(lightImpl.replace(/SetIntensity\([^)]*\)/g, "")),
+    "a sputter that wrote ResolvedRules.Intensity would reach relic legibility through GetLitLightSources",
+  );
+  check(
+    "and the sputter is a pure function of time, charge and rules",
+    /LLK_API float SputterScale\(float TimeSeconds, float ChargeFraction, const FLLKLanternSputterRules& Rules\);/.test(feelHeader),
+  );
+}
+
+// ---- the camera's exposure band brackets the MAP's pin ----------------
+//
+// **Added 2026-11-30, after the defect it guards had already shipped twice.**
+//
+// The map pins exposure with an unbound PostProcessVolume whose min == max.
+// The keeper camera widens that into a band so the eyes adapt. Those two
+// numbers must agree, and for two days the only thing making them agree was a
+// comment: `ExposureMinBrightness = 0.25f` with a note saying it was "one stop
+// either side of the map's 0.5 pin". When the pin moved to 1.0 the band did
+// not, so the camera would have opened a stop BRIGHTER than the value it
+// exists to bracket - which is the same class of failure that had Chris
+// asking about the lighting twenty times: a number that must track another
+// number, kept somewhere that cannot see it.
+//
+// A behaviour test cannot catch this; the wrong band renders perfectly. What
+// catches it is that the pin is READ.
+{
+  const character = read("Source", "LLK", "Private", "Characters", "LLKCharacter.cpp");
+  const characterHeader = read("Source", "LLK", "Public", "Characters", "LLKCharacter.h");
+  const policy = (character.match(/void ALLKCharacter::ApplyExposurePolicy\(\)[\s\S]*?\n}/) || [""])[0];
+
+  check(
+    "ApplyExposurePolicy reads the map's post-process volumes",
+    /TActorIterator<APostProcessVolume>/.test(policy),
+    "the band must be derived from the pin it brackets, not typed beside it",
+  );
+  check(
+    "and it only brackets a volume that is actually a pin",
+    /bUnbound/.test(policy)
+      && /IsNearlyEqual\(VolumeSettings\.AutoExposureMinBrightness/.test(policy.replace(/\s+/g, " ").replace(/IsNearlyEqual\( /g, "IsNearlyEqual(")),
+    "a volume that already carries a band is not a pin and must not be widened again",
+  );
+  check(
+    "and the band is expressed in stops either side of it",
+    /ExposureStopsEitherSide/.test(policy) && /Pin \/ FMath::Pow\(2\.f, Stops\)/.test(policy),
+    "stops are what the relationship actually is; two luminances are a copy of it",
+  );
+  check(
+    "the absolute values survive only as declared fallbacks",
+    /Declared fallback/.test(characterHeader),
+    "the lantern's pattern: a copy that announces itself is a fallback, a copy nobody can detect is the bug",
+  );
+  check(
+    "and the log line says which source won",
+    /DECLARED FALLBACKS - no unbound pinned volume found/.test(policy),
+    "otherwise a map with no pin silently runs on numbers nobody chose for it",
+  );
+}
+
 console.log(`\n${checks} checks, ${failures} failed`);
 process.exit(failures === 0 ? 0 : 1);

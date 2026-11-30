@@ -12,6 +12,56 @@
 const FName ULLKPowerSubsystem::MainsTag(TEXT("LLK_Mains"));
 const FName ULLKPowerSubsystem::EmergencyTag(TEXT("LLK_Emergency"));
 const FName ULLKPowerSubsystem::MainsFixtureTag(TEXT("LLK_MainsFixture"));
+const FString ULLKPowerSubsystem::CircuitTagPrefix(TEXT("LLK_Circuit_"));
+const FName ULLKPowerSubsystem::DefaultCircuit(TEXT("Mains"));
+
+FName ULLKPowerSubsystem::CircuitOf(const AActor* Actor)
+{
+	if (Actor != nullptr)
+	{
+		for (const FName& Tag : Actor->Tags)
+		{
+			const FString Text = Tag.ToString();
+			if (Text.StartsWith(CircuitTagPrefix) && Text.Len() > CircuitTagPrefix.Len())
+			{
+				return FName(*Text.RightChop(CircuitTagPrefix.Len()));
+			}
+		}
+	}
+	return DefaultCircuit;
+}
+
+TArray<FName> ULLKPowerSubsystem::GetCircuits() const
+{
+	TArray<FName> Circuits;
+	for (const FMainsLight& Light : MainsLights)
+	{
+		Circuits.AddUnique(Light.Circuit);
+	}
+	return Circuits;
+}
+
+void ULLKPowerSubsystem::SetStormDrive(const TMap<FName, float>& DriveByCircuit)
+{
+	if (bStormDriving && StormDrive.OrderIndependentCompareEqual(DriveByCircuit))
+	{
+		return;
+	}
+	StormDrive = DriveByCircuit;
+	bStormDriving = true;
+	ApplyToLights();
+}
+
+void ULLKPowerSubsystem::ClearStormDrive()
+{
+	if (!bStormDriving)
+	{
+		return;
+	}
+	StormDrive.Reset();
+	bStormDriving = false;
+	ApplyToLights();
+}
 
 void ULLKPowerSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
@@ -19,6 +69,9 @@ void ULLKPowerSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 	MainsCount = 0;
 	EmergencyCount = 0;
+	MainsLights.Reset();
+	StormDrive.Reset();
+	bStormDriving = false;
 	for (TActorIterator<ALight> It(&InWorld); It; ++It)
 	{
 		const ALight* Light = *It;
@@ -29,6 +82,14 @@ void ULLKPowerSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		if (Light->ActorHasTag(MainsTag))
 		{
 			++MainsCount;
+			if (ULightComponent* Component = Light->GetLightComponent())
+			{
+				FMainsLight Entry;
+				Entry.Component = Component;
+				Entry.Circuit = CircuitOf(Light);
+				Entry.AuthoredIntensity = Component->Intensity;
+				MainsLights.Add(Entry);
+			}
 		}
 		else if (Light->ActorHasTag(EmergencyTag))
 		{
@@ -87,27 +148,36 @@ bool ULLKPowerSubsystem::SetPowerOn(const bool bOn)
 
 void ULLKPowerSubsystem::ApplyToLights()
 {
-	UWorld* World = GetWorld();
-	if (World == nullptr)
+	// Every mains light captured at begin play, rather than a fresh actor
+	// sweep: the storm calls this several times a second while it flickers,
+	// and the authored intensity has to be the one from before any drive.
+	for (const FMainsLight& Light : MainsLights)
 	{
-		return;
-	}
-
-	for (TActorIterator<ALight> It(World); It; ++It)
-	{
-		ALight* Light = *It;
-		if (Light == nullptr || !Light->ActorHasTag(MainsTag))
+		ULightComponent* Component = Light.Component.Get();
+		if (Component == nullptr)
 		{
 			continue;
 		}
 
-		// Visibility rather than destroying or re-spawning: the lights stay
-		// where the level author put them, and the only thing that changes is
-		// whether they are on - which is what a breaker does.
-		if (ULightComponent* Component = Light->GetLightComponent())
+		const float* Drive = bStormDriving ? StormDrive.Find(Light.Circuit) : nullptr;
+		if (Drive == nullptr)
 		{
+			// The breaker alone - exactly what this did before circuits.
 			Component->SetVisibility(bPowerOn);
+			if (!FMath::IsNearlyEqual(Component->Intensity, Light.AuthoredIntensity))
+			{
+				Component->SetIntensity(Light.AuthoredIntensity);
+			}
+			continue;
 		}
+
+		// Mains off: the storm can only add (flash, surge). Mains on: it can
+		// only take away (brownout). It never makes a lit store brighter than
+		// it was authored, and never lights a dead one past authored.
+		const float Fraction = FMath::Clamp(*Drive, 0.f, 1.f);
+		const bool bLit = Fraction > KINDA_SMALL_NUMBER;
+		Component->SetVisibility(bLit);
+		Component->SetIntensity(Light.AuthoredIntensity * (bLit ? Fraction : 1.f));
 	}
 }
 

@@ -18,6 +18,7 @@ void ULLKLanternComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	// who is lit in order to argue about it.
 	DOREPLIFETIME(ULLKLanternComponent, bLanternOn);
 	DOREPLIFETIME(ULLKLanternComponent, bHasLantern);
+	DOREPLIFETIME(ULLKLanternComponent, LevelIndex);
 }
 
 void ULLKLanternComponent::BeginPlay()
@@ -35,6 +36,15 @@ void ULLKLanternComponent::ResolveRules()
 	{
 		bForcedOffWhenDowned = Data->Knockdown.bLanternForcedOffWhenDowned;
 		RulesSource = ELLKDataSource::Asset;
+
+		// The dial's range is the light block's, read from the same asset the
+		// light component reads, so the two cannot disagree about how many
+		// levels exist. An asset with no `levels` has exactly one.
+		if (Data->Light.DescribesARealLight())
+		{
+			LevelCount = Data->Light.LevelCount();
+			DefaultLevelIndex = Data->Light.DefaultLevelIndex();
+		}
 	}
 
 	if (RulesSource == ELLKDataSource::Fallback)
@@ -43,6 +53,55 @@ void ULLKLanternComponent::ResolveRules()
 			TEXT("ULLKLanternComponent: no ULLKLanternData resolved - running on DECLARED FALLBACK rules ")
 			TEXT("(forcedOffWhenDowned=%s)."), bForcedOffWhenDowned ? TEXT("true") : TEXT("false"));
 	}
+}
+
+void ULLKLanternComponent::StepLevel(int32 Delta)
+{
+	const int32 From = LevelIndex == INDEX_NONE ? DefaultLevelIndex : LevelIndex;
+	SetLevelIndex(From + Delta);
+}
+
+void ULLKLanternComponent::SetLevelIndex(int32 NewIndex)
+{
+	const AActor* Owner = GetOwner();
+	if (Owner == nullptr)
+	{
+		return;
+	}
+
+	if (!Owner->HasAuthority())
+	{
+		ServerSetLevelIndex(NewIndex);
+		return;
+	}
+
+	ApplyLevel(NewIndex);
+}
+
+void ULLKLanternComponent::ServerSetLevelIndex_Implementation(int32 NewIndex)
+{
+	ApplyLevel(NewIndex);
+}
+
+void ULLKLanternComponent::ApplyLevel(int32 NewIndex)
+{
+	// Clamped, not wrapped. A dial that wrapped from Open to Hooded would put
+	// the loudest and the quietest settings one notch apart, and a player
+	// turning it up under pressure would go dark at the top of it.
+	const int32 Clamped = FMath::Clamp(NewIndex, 0, FMath::Max(1, LevelCount) - 1);
+	if (Clamped == LevelIndex)
+	{
+		return;
+	}
+
+	LevelIndex = Clamped;
+	UE_LOG(LogLLK, Log, TEXT("Lantern dial: level %d of %d."), LevelIndex + 1, LevelCount);
+	OnLanternLevelChanged.Broadcast(LevelIndex);
+}
+
+void ULLKLanternComponent::OnRep_LevelIndex()
+{
+	OnLanternLevelChanged.Broadcast(LevelIndex);
 }
 
 void ULLKLanternComponent::ToggleLantern()

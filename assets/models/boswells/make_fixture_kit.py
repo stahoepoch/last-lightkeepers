@@ -4,6 +4,7 @@ These are deliberately simple authored retail silhouettes for the first
 traversal slice. Re-run this script to rebuild the OBJ/MTL sources.
 """
 
+import re
 from math import cos, pi, sin
 from pathlib import Path
 
@@ -242,17 +243,46 @@ def kids_sales_desk():
 # all three are functions of the capsule authored in
 # Source/LLK/Private/Lantern/LLKLanternFeel.cpp.
 #
-# He is a boy, 145 cm, since 2026-11-15. He was a 176 cm adult before that,
-# which Chris found by standing next to the racks. Written the same way the
-# C++ writes it - one authored height and one scale - so the two can be
-# compared mechanically instead of by eye. tests/asset-deps.test.mjs fails if
-# they drift.
-KEEPER_HEIGHT_CM = 145.0
+# He is a nine-year-old, 134 cm, since 2026-11-28. He was a 145 cm boy before
+# that and a 176 cm adult before that, which Chris found by standing next to
+# the racks.
+#
+# **READ from the C++, not copied from it, since 2026-11-30.** This file held
+# `KEEPER_HEIGHT_CM = 145.0` with a comment promising that
+# `tests/asset-deps.test.mjs` would fail if it drifted. It did drift - the
+# merge of `grok/light-lantern-pass1` made the keeper 134 - and the test did
+# fail, but it failed on a TABLE, three steps downstream, reporting a 2 cm
+# furniture problem rather than the body change that caused it. The honest
+# reading of that is that a comment saying "a test will catch this" is not a
+# link between two numbers; it is a hope about one.
+#
+# So the capsule is parsed out of the file that authors it. A cover rule
+# derived from the wrong body is the worst kind of green: every fixture
+# measures correctly against a keeper who does not exist.
+_FEEL = (Path(__file__).resolve().parents[3]
+         / "Source" / "LLK" / "Private" / "Lantern" / "LLKLanternFeel.cpp")
+
+
+def _authored(name):
+    """One float, read from the C++ that declares it. No default on purpose."""
+    text = _FEEL.read_text(encoding="utf-8")
+    found = re.search(name + r"\s*=\s*([0-9.]+)f", text)
+    if not found:
+        raise SystemExit(
+            "make_fixture_kit: cannot read %s from %s. Every cover height in "
+            "this file is a function of the keeper's capsule; guessing one "
+            "would build furniture for a body nobody authored." % (name, _FEEL))
+    return float(found.group(1))
+
+
+KEEPER_HEIGHT_CM = _authored("KeeperHeightCm")
 _K = KEEPER_HEIGHT_CM / 176.0
 
 TRACE_STANDING_CM = 88.0 * _K
 TRACE_CROUCHED_CM = 40.0 * _K
-EYE_HEIGHT_CM = (88.0 + 64.0) * _K
+# The eye is a fraction of stature now, not the adult's +64 scaled down -
+# that scaling put it at 86% of his height, a forehead a fifth of him.
+EYE_HEIGHT_CM = KEEPER_HEIGHT_CM * _authored("KeeperEyeFractionOfStature")
 
 
 def folded_goods_table():
@@ -269,22 +299,36 @@ def folded_goods_table():
     reason that function exists.
 
     The fix is a dimension, not a rule. To mean *duck behind this* the
-    silhouette has to sit strictly between his crouched 33 cm and his
-    standing 72.5, and retail nesting tables come in a 24 / 27 / 30 inch set -
-    61, 69 and 76 cm. A 24-inch table carrying 8 cm of folded stock tops out
-    at 69, inside the band with 3.5 cm to spare, and is an ordinary piece of
-    shop furniture rather than something shrunk to suit a trace.
+    silhouette has to sit strictly between the keeper's crouched trace and his
+    standing one, and retail nesting tables come in a 24 / 27 / 30 inch set -
+    61, 69 and 76 cm. A 24-inch table is the one that fits; what it carries is
+    what has to give.
 
-    **Only the table moved.** The counter at 102 and the bay at 190 keep
-    their roles exactly - stand-hide-watch and hidden-and-blind - because a
-    boy's eye at 125 is still above the counter and still below the bay."""
+    **Re-cut 2026-11-30, because the keeper got shorter.** The stock was 8 cm,
+    topping the table out at 69, which was inside the band *for a 145 cm boy
+    whose standing trace was 72.5*. `grok/light-lantern-pass1` made him a true
+    134 cm nine-year-old, and the traces scale with him: the standing one is
+    now 88 x 134/176 = **67.0**, so a 69 cm table hides a standing keeper and
+    the fixture that exists to teach ducking stopped teaching it. Nothing
+    about the table changed; the body it is measured against did.
+
+    So the stock is 4 cm - two folded children's jumpers rather than four -
+    and the table tops out at **65**, inside the new band with 2 cm to spare.
+    The table itself is still a stock 24-inch nesting table, which is the
+    point: the fixture stays ordinary shop furniture and the trimming happens
+    to the merchandise, which has no standard height to violate.
+
+    **Only the table moved, again.** The counter at 102 and the bay at 190
+    keep their roles exactly - stand-hide-watch and hidden-and-blind - because
+    the boy's eye at 124.6 is still above the counter and still below the
+    bay."""
     mesh = Mesh()
     mesh.box(0, 0, 5, 134, 64, 10, "steel")             # toe recess, 0-10
     mesh.box(0, 0, 31, 150, 80, 43, "white_steel")      # painted plinth, 10-53
     mesh.box(0, 0, 57, 160, 90, 8, "oat")               # laminate top, 53-61
     for x, y, colour in ((-38, -20, "denim"), (38, -20, "cream"),
                          (-38, 20, "burgundy"), (38, 20, "mint")):
-        mesh.box(x, y, 65, 36, 34, 8, colour)           # folded stock, 61-69
+        mesh.box(x, y, 63, 36, 34, 4, colour)           # folded stock, 61-65
     mesh.write("SM_BSW_FoldedGoodsTable")
     return mesh
 

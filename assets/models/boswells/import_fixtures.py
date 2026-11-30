@@ -88,8 +88,11 @@ PACKAGE_PATH = "/Game/Props/Boswells"
 SOURCE_DIR = unreal.Paths.project_dir() + "assets/models/boswells/"
 
 FIXTURES = [
-    # 69, not 80: a 24-inch nesting table since the keeper became a boy.
-    ("SM_BSW_FoldedGoodsTable", 69.0),
+    # 65 since 2026-11-30, 69 before it, 80 before that. A 24-inch nesting
+    # table throughout; what changed is the folded stock on it, because the
+    # keeper became a true 134 cm nine-year-old and his standing trace fell
+    # from 72.5 to 67. See make_fixture_kit.folded_goods_table.
+    ("SM_BSW_FoldedGoodsTable", 65.0),
     ("SM_BSW_ServiceCounter", 102.0),
     ("SM_BSW_WallMerchBay", 190.0),
 ]
@@ -232,13 +235,32 @@ def turn_nanite_off(mesh, stem):
         # notice, would be shipping the thing that looks done again - which is
         # the mistake this whole file is an apology for.
         mesh.set_editor_property("nanite_settings", settings)
+        # **The diagnosis above was wrong, corrected 2026-11-30.** This said
+        # "set_nanite_settings is not available" for weeks and sent whoever
+        # read it looking for a build call that was never missing. Probed
+        # directly in this engine:
+        #
+        #   StaticMeshEditorSubsystem present: False
+        #   class has set_nanite_settings:     True
+        #
+        # The METHOD exists. The SUBSYSTEM INSTANCE is None, because editor
+        # subsystems are not created under `-run=pythonscript`, which is how
+        # `Tools/run_editor_python.ps1` runs everything. So `getattr(None,
+        # ...)` returned None and the code blamed the API.
+        #
+        # That means this importer cannot run headless at all, and the fix is
+        # a full editor rather than a different call. The message now says
+        # which of the two it is, because the old one cost exactly the search
+        # it was meant to save.
         raise RuntimeError(
-            f"{stem}: StaticMeshEditorSubsystem.set_nanite_settings is not "
-            f"available, so Nanite can only be switched off as a flag with no "
-            f"rebuild. That path has already been tested and does not produce "
-            f"working collision - the saved package reloads clear. The flag "
-            f"is set but the asset is NOT rebuilt and must not be trusted. "
-            f"Find the build call before running this again")
+            f"{stem}: cannot rebuild Nanite settings here. "
+            f"`unreal.StaticMeshEditorSubsystem` HAS `set_nanite_settings` in "
+            f"this engine, but `get_editor_subsystem` returned None - editor "
+            f"subsystems are not created under `-run=pythonscript`, which is "
+            f"what Tools/run_editor_python.ps1 uses. Run this importer from a "
+            f"full editor. Writing the flag without a rebuild is the path "
+            f"already shown to produce assets whose collision reloads clear, "
+            f"so the flag is set and the asset must NOT be trusted.")
 
     still_on = mesh.get_editor_property("nanite_settings").get_editor_property(
         "enabled")

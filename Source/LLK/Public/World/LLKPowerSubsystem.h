@@ -37,6 +37,9 @@
 
 #include "LLKPowerSubsystem.generated.h"
 
+class AActor;
+class ULightComponent;
+
 /** The mains changed state. Broadcast on the server after the lights move. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLLKPowerChanged, bool, bPowerOn);
 
@@ -103,6 +106,43 @@ public:
 	 */
 	static constexpr float PowerOnNoiseStuds = 70.f;
 
+	// ---- circuits, and the storm's hand on them (2026-11-28) -------------
+	//
+	// **A circuit is a tag, on top of the mains tag that already exists.** A
+	// light tagged `LLK_Mains` and `LLK_Circuit_Escalators` is on the
+	// Escalators circuit; a mains light with no circuit tag is on `Mains`.
+	// Nothing about the breaker changes: it still switches every mains
+	// light, whatever its circuit. Circuits exist so the lightning can drive
+	// them unevenly - a surge that lights one bank and not another.
+
+	/** The prefix that names a circuit. `LLK_Circuit_<Name>`. */
+	static const FString CircuitTagPrefix;
+
+	/** The circuit an untagged mains light is on. */
+	static const FName DefaultCircuit;
+
+	/** The circuit a light actor is on, or `DefaultCircuit`. Pure tag read. */
+	static FName CircuitOf(const AActor* Actor);
+
+	/** Every circuit with at least one mains light, `DefaultCircuit` included if used. */
+	TArray<FName> GetCircuits() const;
+
+	/**
+	 * The lightning's per-circuit drive, applied on top of the breaker.
+	 *
+	 * A drive is a fraction of each light's authored intensity. With the
+	 * mains OFF, a circuit with a drive above 0 is briefly lit at that
+	 * fraction - the flash and the surge powering dead wiring. With the
+	 * mains ON, a drive below 1 dims it - a brownout. A circuit absent from
+	 * the map is not driven. `ClearStormDrive` hands every light back to
+	 * the breaker exactly.
+	 */
+	void SetStormDrive(const TMap<FName, float>& DriveByCircuit);
+	void ClearStormDrive();
+
+	UFUNCTION(BlueprintPure, Category = "LLK|Power")
+	bool IsStormDriving() const { return bStormDriving; }
+
 private:
 	bool bPowerOn = false;
 	int32 MainsCount = 0;
@@ -110,6 +150,20 @@ private:
 
 	/** Applies `bPowerOn` to every tagged light. The only writer of visibility. */
 	void ApplyToLights();
+
+	/** A mains light, its circuit, and the intensity it was authored at. */
+	struct FMainsLight
+	{
+		TWeakObjectPtr<ULightComponent> Component;
+		FName Circuit;
+		float AuthoredIntensity = 0.f;
+	};
+
+	/** Captured once at begin play, so a storm drive never compounds. */
+	TArray<FMainsLight> MainsLights;
+
+	TMap<FName, float> StormDrive;
+	bool bStormDriving = false;
 
 	/** Lights or darkens the housings, so the geometry agrees with the light. */
 	void ApplyToFixtures();

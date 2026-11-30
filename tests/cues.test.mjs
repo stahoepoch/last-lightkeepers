@@ -67,6 +67,29 @@ const check = (name, condition, detail) => {
 // checked. Remove an entry the moment something binds it — the test enforces
 // that, so the list cannot rot quietly.
 const SILENT = {
+  OnRang:
+    "The customer service button, the first link of Chris's puzzle chain " +
+    "(2026-11-29). The GAMEPLAY consequence is already wired and does not go " +
+    "through this delegate: the button is an ILLKNoiseSource, so LLKSweeperBrain " +
+    "hears it through LLKHearing and walks to the place rather than to the " +
+    "player. What nothing binds is the CUE - the bell itself. A lure you press " +
+    "and do not hear is a lure you cannot aim, because the keeper has no way " +
+    "to know it worked from the far side of a rack. There is no bell sound in " +
+    "Content/Audio. Bind it the day there is.",
+  OnStilled:
+    "A machine going quiet. Nothing binds it and the hole is the same one, at " +
+    "the other end: stillness is the moment stealth succeeds, and the player " +
+    "is told about it by nothing at all - no sound stopping, no cue, no " +
+    "change they can perceive. Chris, repeatedly: a silent store cannot be " +
+    "scary. This entry is a note of what is missing, not permission for it to " +
+    "stay missing.",
+  OnStormPowerStateChanged:
+    "The lightning skeleton's state change (2026-11-28). Its consequences are " +
+    "already applied directly - the power subsystem's circuits and the flash " +
+    "window perception reads - so nothing NEEDS it to be heard. The listener " +
+    "it is for is sound: thunder after the flash, the buzz of the surge, the " +
+    "stutter's relay clicks, none of which exist in Content/Audio yet. Bind it " +
+    "when they do.",
   OnPowerChanged:
     "The mains coming on. Nothing binds it yet and the honest reason is a " +
     "hole worth naming rather than hiding: the obvious subscriber is the " +

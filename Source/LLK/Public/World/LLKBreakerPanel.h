@@ -63,7 +63,7 @@ public:
 	 *
 	 * **A breaker panel is mounted for an adult**, which is the whole reason
 	 * this number is authored rather than taken from the actor origin. At 4.5
-	 * studs - 126 cm - it sits right at a 145 cm child's eye height: reachable
+	 * studs - 126 cm - it sits right at a 134 cm child's 124.6 cm eye: reachable
 	 * standing, and the level author can raise it to make the player find
 	 * something to climb first. That is the push and climb verbs becoming a
 	 * puzzle rather than two demonstrations.

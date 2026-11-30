@@ -168,7 +168,7 @@ bool FLLKClimbChainTest::RunTest(const FString& Parameters)
 			return false;
 		}
 
-		TestFalse(TEXT("a shelf at 168 cm offers no ledge to a 145 cm child"),
+		TestFalse(TEXT("a shelf at 168 cm offers no ledge to a 134 cm child"),
 			Climb->FindLedge().bFound);
 		TestFalse(TEXT("so the climb refuses, and jump happens instead"),
 			Climb->TryClimb());

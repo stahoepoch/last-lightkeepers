@@ -26,6 +26,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "World/LLKServiceButton.h"
+#include "LLKUnits.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -118,7 +119,11 @@ bool FLLKServiceButtonTest::RunTest(const FString&)
 	// A Sweeper at 168 cm/s must be able to cross the bell's own radius
 	// before it can ring again, or a second press cancels the first one's
 	// consequence.
-	const float ReachCm = CallNoiseStuds * 28.f;
+	// Through LLKUnits, not a literal 28 (row 61). A raw multiplier here is a
+	// second place the stud scale is authored, and this test asserts a
+	// relationship between a reach and a walk speed - the one shape where a
+	// stale scale passes green while the game disagrees with it.
+	const float ReachCm = LLKUnits::DistanceFromStuds(CallNoiseStuds);
 	const float WalkSeconds = ReachCm / 168.f;
 	TestTrue(TEXT("a Sweeper can cross the bell's radius within the cooldown"),
 		WalkSeconds <= RingSeconds + CooldownSeconds);

@@ -32,7 +32,13 @@ param(
     # e.g. "LLK.Power 1" to photograph the store with the mains on. They fire
     # on the same frame as the shot, which is what you want for a state the
     # game applies immediately and not for one that animates.
-    [string]$Then = ""
+    [string]$Then = "",
+    # Measured stills are taken at the map's PINNED exposure, so a shot is
+    # comparable with every shot before it. The keeper camera's bounded,
+    # slow play exposure (2026-11-28) is switched off with
+    # `llk.Exposure.Pinned 1` first. Pass -PlayExposure to photograph what a
+    # player's eyes would have adapted to instead.
+    [switch]$PlayExposure
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,7 +52,8 @@ foreach ($name in $Shots.Keys) {
     Get-ChildItem "$dir\HighresScreenshot*.png" -ErrorAction SilentlyContinue |
         Remove-Item -Force -ErrorAction SilentlyContinue
 
-    $cmds = "ghost, BugItGo $($Shots[$name])"
+    $pin = if ($PlayExposure) { "llk.Exposure.Pinned 0" } else { "llk.Exposure.Pinned 1" }
+    $cmds = "$pin, ghost, BugItGo $($Shots[$name])"
     if ($Then) { $cmds += ", $Then" }
     $cmds += ", HighResShot 1600x900"
     # The quotes around $cmds are load-bearing. Start-Process splits each

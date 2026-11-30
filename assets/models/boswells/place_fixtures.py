@@ -129,17 +129,51 @@ FLOOR_Z = 662.5
 # all three are functions of the capsule authored in
 # Source/LLK/Private/Lantern/LLKLanternFeel.cpp.
 #
-# He is a boy, 145 cm, since 2026-11-15. He was a 176 cm adult before that,
-# which Chris found by standing next to the racks. Written the same way the
-# C++ writes it - one authored height and one scale - so the two can be
-# compared mechanically instead of by eye. tests/asset-deps.test.mjs fails if
-# they drift.
-KEEPER_HEIGHT_CM = 145.0
+# He is a nine-year-old, 134 cm, since 2026-11-28. He was a 145 cm boy before
+# that and a 176 cm adult before that, which Chris found by standing next to
+# the racks.
+#
+# **READ from the C++, not copied from it, since 2026-11-30 - the THIRD copy
+# of the keeper's body found that day.** This file, `make_fixture_kit.py` and
+# `tests/asset-deps.test.mjs` each held their own `145.0`, each under a
+# comment promising a test would catch any drift. When the merge of
+# `grok/light-lantern-pass1` made him 134, only the test noticed, and what it
+# reported was a table 2 cm too tall.
+#
+# This copy was the worst of the three, because this file does not just
+# measure - it PROVES. Its preflight traces cover at these heights and prints
+# "instrument proven", so a stale body here produces a green proof that the
+# fixtures hide a keeper who does not exist. A verification built on a copy
+# verifies the copy.
+import re as _re
+from pathlib import Path as _Path
+
+_FEEL = (_Path(__file__).resolve().parents[3]
+         / "Source" / "LLK" / "Private" / "Lantern" / "LLKLanternFeel.cpp")
+
+
+def _authored(name):
+    """One float, read from the C++ that declares it. No default on purpose."""
+    found = _re.search(name + r"\s*=\s*([0-9.]+)f",
+                       _FEEL.read_text(encoding="utf-8"))
+    if not found:
+        raise RuntimeError(
+            "place_fixtures: cannot read %s from %s. Every trace height in "
+            "this file is a function of the keeper's capsule, and the "
+            "preflight that proves the cover runs at those heights - a "
+            "guessed body would print 'instrument proven' about nobody."
+            % (name, _FEEL))
+    return float(found.group(1))
+
+
+KEEPER_HEIGHT_CM = _authored("KeeperHeightCm")
 _K = KEEPER_HEIGHT_CM / 176.0
 
 TRACE_STANDING_CM = 88.0 * _K
 TRACE_CROUCHED_CM = 40.0 * _K
-EYE_HEIGHT_CM = (88.0 + 64.0) * _K
+# A fraction of stature, not the adult's +64 scaled down: that put the eye at
+# 86% of his height, which is a forehead a fifth of him.
+EYE_HEIGHT_CM = KEEPER_HEIGHT_CM * _authored("KeeperEyeFractionOfStature")
 
 # 5.8 exposes the channel by name, which settles what TRACE_TYPE_QUERY1 only
 # implied - the older name is the first built-in trace channel, and reading
@@ -161,7 +195,7 @@ PLACEMENTS = [
     dict(mesh="SM_BSW_FoldedGoodsTable",
          label="BSW_KIDS_COVER_WEST_TABLE",
          xy=(-3400.0, -1150.0), yaw=0.0,
-         size=(160.0, 90.0), height=69.0,
+         size=(160.0, 90.0), height=65.0,
          blocks=[TRACE_CROUCHED_CM],
          clear=[TRACE_STANDING_CM, EYE_HEIGHT_CM],
          control=-130.0,

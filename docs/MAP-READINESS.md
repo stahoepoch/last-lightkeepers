@@ -111,12 +111,14 @@ list (not component tags):
 disagrees with its own name. Fewer or more than two actors per tag is itself
 reported, because a lane with one end is not a lane.
 
-### Eye height is 125 cm, which is 4.47 studs
+### Eye height is 124.6 cm, which is 4.45 studs
 
-The camera sits 64 cm above the capsule's centre
-(`Source/LLK/Private/Characters/LLKCharacter.cpp:30`) and the capsule's default
-half-height is 88 cm, so a keeper's eye — and therefore every sightline trace —
-is **125 cm above the floor**.
+The keeper is a **134 cm nine-year-old** (Chris, 2026-11-28; `DECISIONS.md`
+row 90) and his eye sits at **0.93 of his stature**, so a keeper's eye — and
+therefore every sightline trace — is **124.6 cm above the floor**. The camera
+sits **57.6** cm above a capsule half-height of **67.0** (`KeeperHeightCm`,
+`KeeperEyeFractionOfStature` and the two derived constants in
+`Source/LLK/Private/Lantern/LLKLanternFeel.cpp`).
 
 **It was 152 until 2026-11-15**, when the keeper stopped being a 176 cm adult
 and became the boy the fiction has always said he is (`DECISIONS.md` row 89,
@@ -124,14 +126,21 @@ and became the boy the fiction has always said he is (`DECISIONS.md` row 89,
 standing in the children's department next to the racks: the furniture was
 correctly sized and the person was not.
 
-The two numbers it comes from are the boy's capsule half-height **72.5** and
-his camera offset **52.7**, both of which are themselves one scale factor
-applied to the old adult defaults. Nothing re-declares the eye any more - it
-is computed in `LLKLanternFeel.cpp`, so there is no literal to forget.
+**It was 125.2 from then until 2026-11-28**, a 145 cm boy whose camera was
+the adult's +64 scaled down. That kept the adult's proportions, which put the
+eye at 86% of stature — a forehead a fifth of his height. Chris's correction
+was to fix the formula rather than only the height: the eye is now a ratio
+of stature and the camera offset is what that ratio leaves above the capsule
+centre. Crouched, the same ratio gives a 56.6 cm eye on a 30.5 cm crouched
+half-height; before this the camera kept its standing offset while crouched
+and sat above the top of his own crouched body.
+
+Nothing re-declares the eye - it is computed in `LLKLanternFeel.cpp`, so
+there is no literal to forget.
 
 That is the number a sight break has to beat, and it is why the floor plan's
 shelving is 6 studs (168 cm) and its counters are 3.2 studs (90 cm). The
-shelving clears eye height by half a stud. **A 5-stud shelf would not**, and
+shelving clears eye height by a stud and a half. **A 4-stud shelf (112 cm) would not**, and
 would produce a floor that reads as full of cover and occludes nothing.
 
 ### The route check is honest about not knowing

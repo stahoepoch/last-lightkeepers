@@ -11,6 +11,32 @@ wayfinding is an explicit exception. The rule in one line, his words:
 > **Fixtures orient; geometry keeps inspection detail dark. Navigation signage
 > may emit; game-relevant information still requires the lantern.**
 
+**AMENDED 2026-11-28, Chris, narrowly: lightning flashes make the keeper
+visible.** His words: *"lightning flashes DO make the player visible to
+enemies."* The table row for storm flashes already said their visibility
+consequences "must be authored as a separate, explicit system", and this is
+that system - not a fixture joining the field. The amendment's limits, each
+held by `tests/light-authority.test.mjs`:
+
+1. **The flash window only** (`ULLKLightningSubsystem::IsFlashWindow`, 0.15 s
+   seed). The surge, the intermittent stutter and the brownout that follow a
+   strike are fixture light and stay out of the field.
+2. **Detectability only.** During the window `GetLitLightSources` adds one
+   source on each registered keeper with intensity **0** and the authored
+   flash detectability (seed 1.0). The brightness sums skip zero-intensity
+   sources, so a flash never makes a relic legible, never gives the Warden a
+   brightest position and never moves zone-pressure accrual. Relics still
+   need the lantern.
+3. **No fixture is read.** The flash source sits on the keeper; no `ALight`,
+   no `LLK_Mains` light and no `LLK_StormFlash` fixture is ever iterated by
+   the light field.
+4. **WindowWalkers stay put in the dark between flashes** (same message). A
+   flash may wake one into its telegraph; the dark after it fails the hold
+   sense and the brain returns it to Still with a Hold move.
+   `LLK.Lightning.WindowWalkerHoldsInTheDark` asserts it.
+
+Everything else in this contract is unchanged and still locked.
+
 This supplements
 `docs/THE-STORE.md`; it does not replace its visual direction.
 
@@ -24,7 +50,8 @@ lure. The distinction is deliberate:
 | Lantern's optional cosmetic glow | Yes | **No** | It improves the carried-object read without adding a second invisible source. |
 | Exit signs and emergency fluorescents | Yes | **No** | They provide orientation and safe-looking landmarks, not a hidden threat multiplier. |
 | Neon department signs and tube fixtures | Yes | **No** | They are retained retail identity and reflected ambience, not player action. |
-| Storm flashes and exterior spill | Yes | **No** | They are weather telegraphs; their visibility consequences must be authored as a separate, explicit system. |
+| Storm flashes and exterior spill | Yes | **No** as light; **detectability only, during the flash window** (amended 2026-11-28, below) | They are weather telegraphs. Their visibility consequence is the separate, explicit system this row asked for: `ULLKLightningSubsystem`. |
+| Storm surge, stutter and brownout on the mains | Yes | **No** | Fixture light like any other mains light. Only the flash itself marks the keeper. |
 | Glass cases, mirrored ceilings and reflective tile | Reflect / receive light | **No** | They affect what the player can visually read, but they never duplicate a gameplay source. |
 | A future machine that deliberately interprets the keeper's lamp | Only if authored | Only by an explicit gameplay rule | No material, emissive mesh or map light may gain this power by accident. |
 

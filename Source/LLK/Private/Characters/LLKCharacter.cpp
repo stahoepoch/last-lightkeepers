@@ -1,6 +1,8 @@
 #include "Characters/LLKCharacter.h"
 
 #include "Camera/CameraComponent.h"
+#include "Engine/PostProcessVolume.h"
+#include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/PlayerController.h"
@@ -29,6 +31,21 @@
 #include "LLKUnits.h"
 #include "Storm/LLKZonePressureSubsystem.h"
 #include "Net/UnrealNetwork.h"
+#include "HAL/IConsoleManager.h"
+
+namespace
+{
+	// `Tools/shoot_map.ps1` sets this to 1 so every measured still is taken at
+	// the map's pinned exposure, comparable with every still before it. Play
+	// leaves it at 0 and gets the bounded, slow band on the keeper's camera.
+	TAutoConsoleVariable<int32> CVarLLKExposurePinned(
+		TEXT("llk.Exposure.Pinned"),
+		0,
+		TEXT("1 = the keeper camera adds no exposure override, so the map's pinned ")
+		TEXT("PostProcessVolume values decide (measurement and screenshots). ")
+		TEXT("0 = bounded, slow auto-exposure for play."),
+		ECVF_Default);
+}
 
 ALLKCharacter::ALLKCharacter()
 {
@@ -186,7 +203,11 @@ ALLKCharacter::ALLKCharacter()
 	LanternCoreGlow->IntensityUnits = ELightUnits::Candelas;
 	LanternCoreGlow->SetIntensity(15.f);
 	LanternCoreGlow->SetAttenuationRadius(160.f);
-	LanternCoreGlow->SetLightColor(FLinearColor(1.f, 0.45f, 0.08f));
+	// The spot's warm colour, not a separate orange. Until 2026-11-28 this
+	// was (1, 0.45, 0.08) against the spot's (1, 0.82, 0.56), so one lantern
+	// cast two lights that visibly disagreed. BeginPlay copies the resolved
+	// data colour over this; the literal is the declared fallback's.
+	LanternCoreGlow->SetLightColor(FLinearColor(1.f, 0.82f, 0.56f));
 	LanternCoreGlow->SetCastShadows(false);
 	LanternCoreGlow->SetVisibility(false);
 
@@ -196,7 +217,11 @@ ALLKCharacter::ALLKCharacter()
 	RemoteLanternCoreGlow->IntensityUnits = ELightUnits::Candelas;
 	RemoteLanternCoreGlow->SetIntensity(15.f);
 	RemoteLanternCoreGlow->SetAttenuationRadius(160.f);
-	RemoteLanternCoreGlow->SetLightColor(FLinearColor(1.f, 0.45f, 0.08f));
+	// The spot's warm colour, not a separate orange. Until 2026-11-28 this
+	// was (1, 0.45, 0.08) against the spot's (1, 0.82, 0.56), so one lantern
+	// cast two lights that visibly disagreed. BeginPlay copies the resolved
+	// data colour over this; the literal is the declared fallback's.
+	RemoteLanternCoreGlow->SetLightColor(FLinearColor(1.f, 0.82f, 0.56f));
 	RemoteLanternCoreGlow->SetCastShadows(false);
 	RemoteLanternCoreGlow->SetVisibility(false);
 
@@ -239,6 +264,9 @@ void ALLKCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	// Every machine: a remote keeper's glow sputters with their spot too.
+	MatchCoreGlowToLantern();
+
 	// A deliberately small walk response makes the temporary hard-surface rig
 	// read as carried equipment. It is presentation-only: no component in this
 	// function is read by ULLKLanternLightComponent or the gameplay light field.
@@ -248,6 +276,11 @@ void ALLKCharacter::Tick(float DeltaSeconds)
 	}
 
 	LanternPresentationSeconds += DeltaSeconds;
+
+	if (CVarLLKExposurePinned.GetValueOnGameThread() != AppliedExposurePinned)
+	{
+		ApplyExposurePolicy();
+	}
 
 	// Against the keeper's OWN walk speed, not a literal. This read `/ 448.f`
 	// until 2026-11-04, which was the authored walk at the time it was
@@ -322,7 +355,16 @@ void ALLKCharacter::BeginPlay()
 		Lantern->OnLanternPossessionChanged.AddDynamic(
 			this, &ALLKCharacter::OnLanternPossessionChanged);
 		OnLanternPossessionChanged(Lantern->HasLantern());
+
+		// After SetLanternData, so the glows copy the RESOLVED colour.
+		if (LanternCoreGlow != nullptr)
+		{
+			LanternCoreGlowBaseCd = LanternCoreGlow->Intensity;
+		}
+		MatchCoreGlowToLantern();
 	}
+
+	ApplyExposurePolicy();
 
 	if (Interactor != nullptr)
 	{
@@ -434,6 +476,158 @@ void ALLKCharacter::OnLanternPossessionChanged(bool bHasLantern)
 
 	UE_LOG(LogLLK, Log, TEXT("Keeper %s the lantern."),
 		bHasLantern ? TEXT("is carrying") : TEXT("is not carrying"));
+}
+
+void ALLKCharacter::MatchCoreGlowToLantern()
+{
+	if (LanternLight == nullptr)
+	{
+		return;
+	}
+
+	// One bulb: the spot's colour and the spot's flicker. Both cosmetic - the
+	// glows were never in the light field, and neither is the sputter.
+	const FLinearColor Warm = LanternLight->GetResolvedRules().WarmColor.ToLinearColor();
+	const float Glow = LanternCoreGlowBaseCd * LanternLight->GetCosmeticSputterScale();
+	for (UPointLightComponent* Core : {LanternCoreGlow.Get(), RemoteLanternCoreGlow.Get()})
+	{
+		if (Core == nullptr || !Core->IsVisible())
+		{
+			continue;
+		}
+		// 8-bit storage: compare loosely or this rewrites the colour every frame.
+		if (!Core->GetLightColor().Equals(Warm, 0.02f))
+		{
+			Core->SetLightColor(Warm);
+		}
+		Core->SetIntensity(Glow);
+	}
+}
+
+void ALLKCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+
+	// **A snap, deliberately, not an ease.** LanternAnchor - the gameplay
+	// light position - is a child of this camera, so easing the camera would
+	// put a cosmetic curve into the position the light field judges for the
+	// length of the ease, which is the exact bug `tests/light-authority`
+	// exists for. The crouch was already a snap (the capsule centre drops at
+	// once), so this only makes the snap land at the right height.
+	if (FirstPersonCamera != nullptr)
+	{
+		FirstPersonCamera->SetRelativeLocation(
+			FVector(0.f, 0.f, LLKLanternFeel::KeeperCrouchedCameraRelativeZCm));
+	}
+}
+
+void ALLKCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+
+	if (FirstPersonCamera != nullptr)
+	{
+		FirstPersonCamera->SetRelativeLocation(
+			FVector(0.f, 0.f, LLKLanternFeel::KeeperCameraRelativeZCm));
+	}
+}
+
+void ALLKCharacter::ApplyExposurePolicy()
+{
+	if (FirstPersonCamera == nullptr)
+	{
+		return;
+	}
+
+	const int32 Pinned = CVarLLKExposurePinned.GetValueOnGameThread();
+	AppliedExposurePinned = Pinned;
+
+	FPostProcessSettings& Settings = FirstPersonCamera->PostProcessSettings;
+
+	// **The band is derived from the map's pin, not copied from it.**
+	//
+	// This read two authored constants until 2026-11-30, declared as "one
+	// stop either side of the map's 0.5 pin" - and that sentence was the only
+	// thing linking them to the pin. When the pin moved to 1.0 the band did
+	// not, so the camera would have opened the frame a stop BRIGHTER than the
+	// value it was meant to bracket, and nothing anywhere would have said so.
+	//
+	// That is the same defect one layer up from the one this whole pass was
+	// about: the map's own 0.5 was a test candidate nobody could re-measure
+	// because the tools pointed at a different map. A number that must agree
+	// with another number, kept in two places, disagrees the first time
+	// either one moves. So the pin is READ, and the band is expressed as what
+	// it actually is - a number of stops either side of whatever the map
+	// says.
+	float Pin = 0.f;
+	float PinPriority = -FLT_MAX;
+	if (const UWorld* World = GetWorld())
+	{
+		for (TActorIterator<APostProcessVolume> It(World); It; ++It)
+		{
+			const APostProcessVolume* Volume = *It;
+			if (Volume == nullptr || !Volume->bEnabled || !Volume->bUnbound)
+			{
+				continue;
+			}
+			const FPostProcessSettings& VolumeSettings = Volume->Settings;
+			if (!VolumeSettings.bOverride_AutoExposureMinBrightness
+				|| !VolumeSettings.bOverride_AutoExposureMaxBrightness)
+			{
+				continue;
+			}
+			// A pin is min == max. A volume that already carries a band is
+			// not a pin and must not be bracketed again.
+			if (!FMath::IsNearlyEqual(VolumeSettings.AutoExposureMinBrightness,
+									  VolumeSettings.AutoExposureMaxBrightness, 0.001f))
+			{
+				continue;
+			}
+			if (Volume->Priority > PinPriority)
+			{
+				PinPriority = Volume->Priority;
+				Pin = VolumeSettings.AutoExposureMinBrightness;
+			}
+		}
+	}
+
+	const float Stops = FMath::Max(0.f, ExposureStopsEitherSide);
+	float Low = FMath::Max(0.01f, FMath::Min(ExposureMinBrightness, ExposureMaxBrightness));
+	float High = FMath::Max(Low, ExposureMaxBrightness);
+	const bool bFromPin = Pin > 0.f;
+	if (bFromPin)
+	{
+		Low = FMath::Max(0.01f, Pin / FMath::Pow(2.f, Stops));
+		High = FMath::Max(Low, Pin * FMath::Pow(2.f, Stops));
+	}
+
+	Settings.bOverride_AutoExposureMethod = true;
+	Settings.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
+	Settings.bOverride_AutoExposureMinBrightness = true;
+	Settings.AutoExposureMinBrightness = Low;
+	Settings.bOverride_AutoExposureMaxBrightness = true;
+	Settings.AutoExposureMaxBrightness = High;
+	Settings.bOverride_AutoExposureSpeedUp = true;
+	Settings.AutoExposureSpeedUp = FMath::Max(0.01f, ExposureSpeedUp);
+	Settings.bOverride_AutoExposureSpeedDown = true;
+	Settings.AutoExposureSpeedDown = FMath::Max(0.01f, ExposureSpeedDown);
+
+	// Pinned: weight 0, so the camera contributes nothing and the map's
+	// unbound volume - min = max - is the whole answer, exactly as it was
+	// before this override existed.
+	FirstPersonCamera->PostProcessBlendWeight = Pinned != 0 ? 0.f : 1.f;
+
+	// Which source won is in the line, for the same reason the lantern's is:
+	// a copy nobody can detect is the problem, and a copy that announces
+	// itself is a fallback.
+	UE_LOG(LogLLK, Log,
+		TEXT("ALLKCharacter: exposure %s, %s (legacy luminance %.3f-%.3f, %.2f stop(s) either side of %s, ")
+		TEXT("up %.2f, down %.2f stops/s)."),
+		Pinned != 0 ? TEXT("PINNED to the map's volume") : TEXT("bounded auto"),
+		bFromPin ? TEXT("bracketing the map's pin") : TEXT("on DECLARED FALLBACKS - no unbound pinned volume found"),
+		Low, High, Stops,
+		bFromPin ? *FString::Printf(TEXT("%.3f"), Pin) : TEXT("nothing"),
+		Settings.AutoExposureSpeedUp, Settings.AutoExposureSpeedDown);
 }
 
 void ALLKCharacter::OnLanternVisualStateChanged(bool bIsOn, ELLKLanternChangeReason Reason)
@@ -906,6 +1100,32 @@ FLLKInputBindings ALLKCharacter::BuildTransientBindings(UObject* Outer)
 	return Bindings;
 }
 
+void ALLKCharacter::BuildLanternDialBindings(UObject* Outer, TObjectPtr<UInputAction>& OutAction,
+	TObjectPtr<UInputMappingContext>& OutContext)
+{
+	UInputAction* Action = NewObject<UInputAction>(Outer, TEXT("IA_LLK_LanternDial_Transient"));
+	Action->ValueType = EInputActionValueType::Axis1D;
+
+	UInputMappingContext* Context = NewObject<UInputMappingContext>(Outer, TEXT("IMC_LLK_LanternDial_Transient"));
+
+	// Wheel up is brighter. One notch is one level; the handler only reads
+	// the sign, so a fast spin is one step per frame rather than a jump.
+	Context->MapKey(Action, EKeys::MouseWheelAxis);
+
+	// Q dimmer, R brighter, for a trackpad and for a player whose wheel is
+	// a weapon swap in every other game. Q is negated to read as -1.
+	FEnhancedActionKeyMapping& Dimmer = Context->MapKey(Action, EKeys::Q);
+	UInputModifierNegate* Negate = NewObject<UInputModifierNegate>(Outer);
+	Negate->bX = true;
+	Negate->bY = false;
+	Negate->bZ = false;
+	Dimmer.Modifiers.Add(Negate);
+	Context->MapKey(Action, EKeys::R);
+
+	OutAction = Action;
+	OutContext = Context;
+}
+
 void ALLKCharacter::ResolveInputBindings()
 {
 	FLLKInputBindings FromAssets;
@@ -951,6 +1171,14 @@ void ALLKCharacter::ApplyMappingContext()
 			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer()))
 	{
 		Subsystem->AddMappingContext(ActiveBindings.Context, 0);
+
+		// The dial rides on top of whichever set resolved, at a higher
+		// priority so Q and R are its own even if an authored context ever
+		// maps them.
+		if (LanternDialContext != nullptr)
+		{
+			Subsystem->AddMappingContext(LanternDialContext, 1);
+		}
 	}
 }
 
@@ -962,6 +1190,10 @@ void ALLKCharacter::PawnClientRestart()
 	{
 		ResolveInputBindings();
 	}
+	if (LanternDialAction == nullptr)
+	{
+		BuildLanternDialBindings(this, LanternDialAction, LanternDialContext);
+	}
 	ApplyMappingContext();
 }
 
@@ -972,6 +1204,10 @@ void ALLKCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	if (InputSource == ELLKInputSource::Unresolved)
 	{
 		ResolveInputBindings();
+	}
+	if (LanternDialAction == nullptr)
+	{
+		BuildLanternDialBindings(this, LanternDialAction, LanternDialContext);
 	}
 
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
@@ -994,6 +1230,8 @@ void ALLKCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	// Started only. A lantern you have to hold down to keep lit would make
 	// row 5's trade a matter of finger stamina instead of a decision.
 	Input->BindAction(ActiveBindings.LanternToggle, ETriggerEvent::Started, this, &ALLKCharacter::OnLanternToggled);
+	// Started, so a held key is one step and a wheel notch is one step.
+	Input->BindAction(LanternDialAction, ETriggerEvent::Started, this, &ALLKCharacter::OnLanternDial);
 	Input->BindAction(ActiveBindings.Interact, ETriggerEvent::Started, this, &ALLKCharacter::OnInteract);
 	// Released as well as pressed, because a revive is a HOLD: letting go has
 	// to cancel it, which is what makes reviving a commitment of attention
@@ -1115,6 +1353,21 @@ void ALLKCharacter::OnInteractReleased()
 	{
 		Interactor->EndInteract();
 	}
+}
+
+void ALLKCharacter::OnLanternDial(const FInputActionValue& Value)
+{
+	const float Direction = Value.Get<float>();
+	if (Lantern == nullptr || FMath::IsNearlyZero(Direction))
+	{
+		return;
+	}
+
+	// Asks, exactly like the toggle. The server clamps to the authored
+	// levels and replicates; the light applies what it hears. The dial turns
+	// whether or not the lantern is lit, so a keeper can hood it before
+	// switching it on.
+	Lantern->StepLevel(Direction > 0.f ? 1 : -1);
 }
 
 void ALLKCharacter::OnLanternToggled()

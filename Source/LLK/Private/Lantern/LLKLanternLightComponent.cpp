@@ -72,8 +72,13 @@ FVector ULLKLanternLightComponent::GetGameplayLightLocation() const
 		return GetComponentLocation();
 	}
 
-	return LLKLanternFeel::GameplayLightPosition(
-		Owner->GetActorLocation(), LLKLanternFeel::KeeperEyeHeightCm);
+	// The keeper's eye from the capsule CENTRE. This passed
+	// `GameplayLightPosition(GetActorLocation(), KeeperEyeHeightCm)` until
+	// 2026-11-28 - the same feet-relative-height-on-a-centre double count
+	// LLKLanternFeel.h records fixing at three other call sites on
+	// 2026-11-15. Reached only by a light with no attach parent, which no
+	// keeper builds, so it never decided anything; fixed so it cannot.
+	return LLKLanternFeel::KeeperEyeWorldPosition(Owner->GetActorLocation());
 }
 
 void ULLKLanternLightComponent::TickFeel(float DeltaSeconds)
@@ -169,6 +174,30 @@ void ULLKLanternLightComponent::TickComponent(
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	TickFeel(DeltaTime);
+	TickSputter(DeltaTime);
+}
+
+void ULLKLanternLightComponent::TickSputter(float DeltaSeconds)
+{
+	if (!IsVisible())
+	{
+		SputterScaleThisFrame = 1.f;
+		return;
+	}
+
+	SputterSeconds += FMath::Max(0.f, DeltaSeconds);
+
+	// **Charge is infinite in the data today**, and there is no charge model
+	// in C++ at all, so this is the full-charge sputter. When a charge
+	// exists, pass its fraction here and nothing else needs to change.
+	constexpr float ChargeFraction = 1.f;
+	SputterScaleThisFrame = LLKLanternFeel::SputterScale(SputterSeconds, ChargeFraction, SputterRules);
+
+	// The VISIBLE intensity only. `ResolvedRules.Intensity` is untouched, and
+	// that - not the component's `Intensity` - is what `GetLitLightSources`
+	// reports, so the flicker cannot reach relic legibility, the Warden or a
+	// Sweeper.
+	SetIntensity(ResolvedRules.Intensity * SputterScaleThisFrame);
 }
 
 void ULLKLanternLightComponent::BeginPlay()
@@ -361,15 +390,25 @@ void ULLKLanternLightComponent::WatchLantern(ULLKLanternComponent* InLantern)
 	if (ULLKLanternComponent* Previous = WatchedLantern.Get())
 	{
 		Previous->OnLanternStateChanged.RemoveDynamic(this, &ULLKLanternLightComponent::OnLanternStateChanged);
+		Previous->OnLanternLevelChanged.RemoveDynamic(this, &ULLKLanternLightComponent::OnLanternLevelChanged);
 	}
 
 	WatchedLantern = InLantern;
 	InLantern->OnLanternStateChanged.AddDynamic(this, &ULLKLanternLightComponent::OnLanternStateChanged);
+	InLantern->OnLanternLevelChanged.AddDynamic(this, &ULLKLanternLightComponent::OnLanternLevelChanged);
 
 	// Match the current state rather than waiting for the next change. A
 	// lantern that replicated in as already-lit before this component existed
 	// would otherwise stay dark until the keeper toggled it twice.
 	ApplyVisibleState(InLantern->IsLanternOn());
+
+	// The lantern owns the level. A resolved one is pushed down now, so a
+	// late joiner's light matches what has already replicated; INDEX_NONE
+	// leaves the data's default in place.
+	if (InLantern->GetLevelIndex() != INDEX_NONE)
+	{
+		SetActiveLevelIndex(InLantern->GetLevelIndex());
+	}
 }
 
 void ULLKLanternLightComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -377,6 +416,7 @@ void ULLKLanternLightComponent::EndPlay(const EEndPlayReason::Type EndPlayReason
 	if (ULLKLanternComponent* Watched = WatchedLantern.Get())
 	{
 		Watched->OnLanternStateChanged.RemoveDynamic(this, &ULLKLanternLightComponent::OnLanternStateChanged);
+		Watched->OnLanternLevelChanged.RemoveDynamic(this, &ULLKLanternLightComponent::OnLanternLevelChanged);
 	}
 	WatchedLantern.Reset();
 
@@ -389,6 +429,11 @@ void ULLKLanternLightComponent::OnLanternStateChanged(bool bIsOn, ELLKLanternCha
 	// knockdown and one the keeper switched off look identical. If they should
 	// ever differ - a dying flicker, say - that is M1.3's real art, not this.
 	ApplyVisibleState(bIsOn);
+}
+
+void ULLKLanternLightComponent::OnLanternLevelChanged(int32 LevelIndex)
+{
+	SetActiveLevelIndex(LevelIndex);
 }
 
 void ULLKLanternLightComponent::ApplyVisibleState(bool bIsOn)
