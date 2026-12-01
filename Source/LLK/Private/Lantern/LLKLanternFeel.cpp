@@ -111,7 +111,7 @@ namespace LLKLanternFeel
 			+ FVector(0.f, 0.f, Finite(KeeperCameraRelativeZCm));
 	}
 
-	float SputterScale(float TimeSeconds, float ChargeFraction, const FLLKLanternSputterRules& Rules)
+	float SputterDepth(float ChargeFraction, const FLLKLanternSputterRules& Rules)
 	{
 		const float Full = FMath::Clamp(Finite(Rules.DepthAtFullCharge), 0.f, 1.f);
 		const float Empty = FMath::Clamp(Finite(Rules.DepthAtEmpty), 0.f, 1.f);
@@ -123,7 +123,45 @@ namespace LLKLanternFeel
 		const float Low = Threshold > KINDA_SMALL_NUMBER
 			? FMath::Clamp(1.f - Charge / Threshold, 0.f, 1.f)
 			: 0.f;
-		const float Depth = FMath::Lerp(Full, FMath::Max(Full, Empty), Low);
+		return FMath::Lerp(Full, FMath::Max(Full, Empty), Low);
+	}
+
+	FLinearColor CooledFlameColor(
+		const FLinearColor& Warm, float SputterScaleThisFrame, float Depth,
+		const FLLKLanternSputterRules& Rules)
+	{
+		const float Safe = FMath::Clamp(Finite(Depth), 0.f, 1.f);
+		const float Cooling = FMath::Clamp(Finite(Rules.CoolingAtFullDip), 0.f, 1.f);
+		if (Safe <= KINDA_SMALL_NUMBER || Cooling <= KINDA_SMALL_NUMBER)
+		{
+			return Warm;
+		}
+
+		// How far into its own available dip this frame actually is. Measured
+		// against the depth in play rather than against 1, because a full
+		// lantern only ever dips a seventh of the way to black and a colour
+		// shift scaled by that would never arrive.
+		const float Dip = FMath::Clamp(
+			(1.f - FMath::Clamp(Finite(SputterScaleThisFrame, 1.f), 0.f, 1.f)) / Safe, 0.f, 1.f);
+		const float Cool = Cooling * Dip;
+
+		// Red is what survives a cooling flame; blue goes first and green
+		// follows it at about half the rate. Not a physical black-body curve -
+		// the authored colour is not on one, and bending it onto one would
+		// throw away the colour Chris picked. This moves it along the line it
+		// is already on, toward ember.
+		return FLinearColor(
+			Warm.R,
+			Warm.G * (1.f - 0.6f * Cool),
+			Warm.B * (1.f - Cool),
+			Warm.A);
+	}
+
+	float SputterScale(float TimeSeconds, float ChargeFraction, const FLLKLanternSputterRules& Rules)
+	{
+		const float Full = FMath::Clamp(Finite(Rules.DepthAtFullCharge), 0.f, 1.f);
+		const float Empty = FMath::Clamp(Finite(Rules.DepthAtEmpty), 0.f, 1.f);
+		const float Depth = SputterDepth(ChargeFraction, Rules);
 
 		// Two octaves of 1-D Perlin, so a low lantern stutters irregularly
 		// instead of strobing at one frequency. PerlinNoise1D is roughly

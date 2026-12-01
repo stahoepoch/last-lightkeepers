@@ -835,3 +835,88 @@ carrying two passes at once.
 149 checks in `tests/light-authority.test.mjs`, 165 data checks, 55 in engine.
 Verified from stills at the new pin with `llk.Lantern.Grant`. **Chris has not
 walked it.**
+
+## 102. The glass was a wall, so the lamp could not have a flame in it
+
+**2026-12-01.** Chris: *"Keep going."* The lamp had a shape by the end of row
+101 and no fire inside it — one colour at seven brightnesses, which is a tube,
+not a flame. Four things came out of chasing that.
+
+**`M_LLK_LanternCore` was OPAQUE, unlit, two-sided, `CoreEmissive = 0.5`.**
+Probed rather than assumed, and it settles the whole design: an opaque chimney
+hides whatever is inside it, so no arrangement of geometry could ever have
+shown a hot core. `Tools/make_lantern_glass_additive.py` makes it additive.
+Additive rather than translucent, and not for cost: ten nested two-sided
+shells under translucency have to be sorted against each other per draw, and
+sorting nested geometry by its centre has no right answer — the lamp would pop
+between orderings as the keeper turned. Additive does not sort, and it is what
+a flame is physically: emission summed along the view ray. Two consequences
+accepted on purpose — the glass no longer occludes the cage bars behind it
+(clear glass does not occlude them in life either), and an unlit chamber is
+invisible rather than black. `M_LLK_LanternCore` has exactly one referencer,
+checked, so this changes the look of nothing else in the game.
+
+**The emissive was authored two stops ago.** 0.5 was chosen while the store
+was pinned at legacy luminance 1.0; row 100 moved the pin to 4.0. An emissive
+is a luminance, so two stops of pin is two stops off everything the camera is
+not adapted for — the same correction the lantern's own intensity needed in
+row 100, 25 cd to 150, for exactly the same reason. Three stops rather than
+two, because additive glass adds to the dark instead of hiding it: the first
+still after the blend change showed a lantern you could see *through*.
+`Tools/raise_lantern_core_emissive.py`, 0.5 → 4.0.
+
+**The seven-segment chimney came back out.** It was the right idea while the
+glass was opaque. Additive changed what the seams do: a cylinder's end cap is
+a disc, an additive disc adds wherever it is drawn, and seven of them stacked
+drew seven bright ellipses up the chimney — the lamp read as a coil of rings,
+and no arrangement of overlaps hides a cap from a blend mode that cannot
+occlude. The chimney is one sleeve at an even brightness, which is what a
+piece of glass is, and the vertical falloff moved into the flame, which is
+where it comes from in life. Six fewer primitives and no seams.
+
+**The flame is four nested cones and a sphere.** Nested, not stacked: stacked
+read as a Christmas tree, four hard silhouettes each standing on a visible
+step. Nested, their edges never line up and the additive glass sums them —
+four layers at the wick, one at the tip, a teardrop that clips to white at the
+bottom and falls to orange at the top. That clip is the hot core. The sphere
+is around their feet because a cone has nothing but straight edges and a flame
+has none.
+
+**A dip is a flame getting colder.** The sputter moved one number — intensity
+— so the lantern held its authored colour through a flicker, which is what a
+dimmer does, not what a fire does. `CoolingAtFullDip` 0.35 takes the authored
+(1, 0.82, 0.56) about a third of the way to ember at the bottom of the dip.
+Cosmetic under the same contract as the depth: `ResolvedRules.WarmColor` is
+never written, so the data, the tests and every gameplay read still see the
+declared colour. The keeper's core glow follows the *cooled* colour, or one
+flame would cast two colours that disagree exactly when the flicker is most
+visible.
+
+**A defect found on the way: an unlit lantern had a lit chamber.** The glass
+was driven from the authored emissive and the sputter, neither of which knows
+whether the lamp is burning. The one state meant to hide the keeper was the
+state in which the object in his hand still shone, and it read as correct
+because the gameplay light does go out — the store went dark on cue while the
+lamp did not.
+
+**The bail, and the sign that cost three builds.** A bail is a bent wire, so
+it was built as an arc of short segments rolled to the tangent at their own
+angle. Two stills came back showing separated spikes around the hood, with
+gaps that segments 4.5 cm long on a 2.2 cm step cannot leave. Lengthening them
+did not close the gaps, which was the clue: a chain that still breaks when its
+links are doubled is not too short, it is pointing the wrong way. Replacing it
+with two straight struts leaning *in* rendered them leaning *out* — **a
+positive roll turns local +Z toward +Y**, the opposite of the hand the table
+was authored with, so every segment had been rolled to the mirror of its own
+tangent: right at the crown, where the tangent is horizontal either way, and
+increasingly wrong toward the ends. Exactly the pattern the stills showed. The
+rolls are the tangent angle itself now and the bail is a handle.
+
+**The hood is a cone.** It was a flat disc, which is a lid. The flare is not
+decoration — it is what throws the light down and out rather than letting it
+off the top, and it remains the part that most changes how the *room* looks.
+
+153 checks in `tests/light-authority.test.mjs`, 165 data checks, in-engine
+automation green. Verified from five stills at the pinned exposure with
+`llk.Lantern.Grant`. **Chris has not walked it.** The emissive (4.0), the
+cooling (0.35) and the flame's proportions are seeds, not locks.

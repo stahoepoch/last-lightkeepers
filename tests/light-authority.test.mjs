@@ -470,6 +470,49 @@ check(
     /SetScalarParameterValue\(\s*TEXT\("CoreEmissive"\)/.test(character),
     "a chamber that holds one brightness while its own beam flickers reads as a texture",
   );
+  // **A dip is a flame getting colder, not a bulb getting dimmer.** 2026-12-01.
+  // The sputter moved one number until this pass, so the lantern held exactly
+  // its authored colour through a flicker - which is what a dimmer does.
+  check(
+    "the flicker moves the colour as well as the intensity",
+    /CooledFlameColor\(/.test(lightImpl) && /SetLightColor\(Cooled\)/.test(lightImpl),
+    "a light that dips without reddening reads as a bulb on a failing dimmer",
+  );
+  check(
+    "and the cooled colour is cosmetic, like the dip it comes from",
+    !/ResolvedRules\.WarmColor\s*=/.test(lightImpl)
+      && /GetCosmeticLightColor/.test(character),
+    "WarmColor is the lantern's DECLARED colour, which the data and these tests " +
+      "read; a flicker that wrote it would make a cosmetic filter a source of truth, " +
+      "and a keeper's fill left on the declared colour makes one flame cast two",
+  );
+  // **An unlit lantern has an unlit chamber.** The glass was driven from the
+  // authored emissive and the sputter alone, neither of which knows whether
+  // the lamp is burning, so a lantern switched off kept a glowing chimney:
+  // the one state meant to hide the keeper was the state in which it shone.
+  check(
+    "the chamber goes dark when the flame is out",
+    /const float Lit = LanternLight->IsVisible\(\) \? 1\.f : 0\.f;/.test(character)
+      && /CoreEmissive"\), LanternCoreEmissiveBase \* Scale \* Sputter \* Lit\)/.test(character),
+    "a lamp that keeps glowing after the keeper puts it out is a lamp that cannot hide him",
+  );
+  // The flame burns brighter than the glass around it, which is a claim that
+  // only means anything while `M_LLK_LanternCore` is additive: an opaque
+  // chimney hides whatever is inside it, however bright.
+  {
+    const tableStart = character.indexOf("static const FLanternPart Parts[] = {");
+    const table = tableStart < 0
+      ? ""
+      : character.slice(tableStart, character.indexOf("auto BuildLantern", tableStart));
+    const hot = (table.match(/,\s*false,\s*[1-9]\d*\.\d+f\}/g) || []).length;
+    check(
+      "the lamp has a flame in it, and the glass it has to shine through",
+      hot >= 2 && readdirSync(join(root, "Tools")).includes("make_lantern_glass_additive.py"),
+      `${hot} parts burn above the authored emissive. A chimney at one value is a ` +
+        "tube with bars in front of it; a core brighter than its own glass needs the " +
+        "glass to be a blend mode that adds rather than a wall that hides",
+    );
+  }
 }
 
 console.log(`\n${checks} checks, ${failures} failed`);

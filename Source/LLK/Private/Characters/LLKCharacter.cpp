@@ -291,11 +291,12 @@ ALLKCharacter::ALLKCharacter()
 	//
 	// This was six engine primitives - a cylinder, two caps, two bars and a
 	// block - and it read as what it was. It is now a railroad hurricane
-	// lantern: a fuel font, a burner, a glass chimney in five segments, a
-	// four-bar cage between two rings, a hood, a vent cap and a wire bail.
-	// Still engine primitives and still explicitly a placeholder for authored
-	// art, but a placeholder is what the player looks at for months and this
-	// one is in frame every second of the game.
+	// lantern: a fuel font, a burner, a seven-segment glass chimney with a
+	// four-cone flame burning inside it, a four-bar cage between two rings, a
+	// flared conical hood, a vent chimney and a nine-segment wire bail.
+	// Thirty-one parts. Still engine primitives and still explicitly a
+	// placeholder for authored art, but a placeholder is what the player
+	// looks at for months and this one is in frame every second of the game.
 	//
 	// Several of those parts earn their place twice over, because they block
 	// light as well as describe a shape: the hood stops a hand lamp lighting
@@ -310,26 +311,43 @@ ALLKCharacter::ALLKCharacter()
 		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	const ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(
+		TEXT("/Engine/BasicShapes/Cone.Cone"));
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(
+		TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	const ConstructorHelpers::FObjectFinder<UMaterialInterface> LanternCoreMaterial(
 		TEXT("/Game/LLK/Materials/MI_LLK_LanternCore_Working.MI_LLK_LanternCore_Working"));
+
+	enum class ELanternShape : uint8
+	{
+		Cylinder,
+		Cube,
+		// Apex up, base down. Engine's Cone is centred on its origin like the
+		// other two (checked, 2026-12-01), so a cone is authored by its
+		// centre and its size the same way everything else here is.
+		Cone,
+		// The one shape in the lamp with no straight edge on it, which is
+		// what the bottom of a flame needs and a cone cannot give.
+		Sphere,
+	};
 
 	struct FLanternPart
 	{
 		const TCHAR* Name;
-		bool bCylinder;
+		ELanternShape Shape;
 		FVector CentreCm;
-		// Cylinder: (diameter, diameter, height). Cube: (x, y, z). Engine
-		// primitives are one metre in every axis, so parts are authored in
-		// centimetres and divided once, in one place. The old code wrote raw
-		// scale vectors like (0.017, 0.015, 0.145) and nobody could read a
-		// shape out of them.
+		// Cylinder and cone: (diameter, diameter, height). Cube: (x, y, z).
+		// Engine primitives are one metre in every axis, so parts are
+		// authored in centimetres and divided once, in one place. The old
+		// code wrote raw scale vectors like (0.017, 0.015, 0.145) and nobody
+		// could read a shape out of them.
 		FVector SizeCm;
 		float RollDegrees;
 		// Casts a shadow from the lantern's own light.
 		bool bBlocksLight;
 		/**
-		 * Non-zero makes this a segment of the glass chamber, and says how
-		 * brightly it burns relative to the authored value.
+		 * Non-zero makes this part of the flame, and says how brightly it
+		 * burns relative to the material's authored `CoreEmissive` of 0.5.
 		 *
 		 * **The gradient is built out of geometry because it could not be
 		 * built out of a shader.** A flame behind glass is bright low in the
@@ -339,9 +357,19 @@ ALLKCharacter::ALLKCharacter()
 		 * falloff in the material - and this build's Python exposes almost
 		 * nothing on material expressions, no parameter names and no
 		 * constants, so a graph written from a tool could not have been
-		 * driven by the flicker at all. Five stacked segments with their own
+		 * driven by the flicker at all. Stacked segments with their own
 		 * instances get the same read, work with the one parameter the
-		 * existing material already has, and every one of them flickers.
+		 * material actually has, and every one of them flickers.
+		 *
+		 * **Values above 1 are the hot core, and they only work because the
+		 * glass is additive.** 2026-12-01: `M_LLK_LanternCore` was opaque,
+		 * which made the chimney a wall - a wick inside it was hidden by the
+		 * front of the segment around it, and no arrangement of geometry
+		 * could have shown a core. `Tools/make_lantern_glass_additive.py`
+		 * made it additive, which is both what a flame is physically
+		 * (emission summed along the view ray) and the one blend mode that
+		 * needs no sorting, so ten nested shells cannot pop between
+		 * orderings as the keeper turns.
 		 */
 		float EmissiveScale;
 	};
@@ -353,59 +381,114 @@ ALLKCharacter::ALLKCharacter()
 		// disc immediately under the flame would stamp a hard black circle on
 		// the floor at the keeper's feet, and the pool landing in front of him
 		// is the whole reason the light is pitched down.
-		{TEXT("Font"),      true,  FVector(0.f, 0.f, -11.0f), FVector(11.0f, 11.0f, 6.0f),  0.f, false, 0.f},
-		{TEXT("FontNeck"),  true,  FVector(0.f, 0.f,  -7.4f), FVector( 7.6f,  7.6f, 1.6f),  0.f, false, 0.f},
-		{TEXT("Burner"),    true,  FVector(0.f, 0.f,  -6.2f), FVector( 4.4f,  4.4f, 1.6f),  0.f, false, 0.f},
+		{TEXT("Font"),      ELanternShape::Cylinder, FVector(0.f, 0.f, -11.0f), FVector(11.0f, 11.0f, 6.0f),  0.f, false, 0.f},
+		{TEXT("FontNeck"),  ELanternShape::Cylinder, FVector(0.f, 0.f,  -7.4f), FVector( 7.6f,  7.6f, 1.6f),  0.f, false, 0.f},
+		{TEXT("Burner"),    ELanternShape::Cylinder, FVector(0.f, 0.f,  -6.2f), FVector( 4.4f,  4.4f, 1.6f),  0.f, false, 0.f},
 
-		// The chamber, in seven stacked segments, which is the gradient a
-		// flame makes inside a chimney built out of geometry.
+		// **The chamber is one piece of glass, and the gradient moved into
+		// the flame.** 2026-12-01, second pass.
 		//
-		// **Two things were wrong with the first attempt at five.** The steps
-		// were coarse enough to read as three painted bands rather than as a
-		// falloff, so there are seven now and no neighbouring pair differs by
-		// more than a fifth. And every segment had the same diameter, which
-		// made the overlapping side faces exactly coplanar: that is
-		// z-fighting, and it drew the hard horizontal lines across the glass
-		// that made the bands obvious in the first place. The diameters
-		// alternate by four hundredths of a centimetre - invisible, and
-		// enough to give the depth buffer an answer.
+		// It was seven stacked cylinders carrying a brightness profile, which
+		// was the right idea while the glass was opaque and the flame inside
+		// it could not be seen. Additive glass changed what the seams do: a
+		// cylinder's end cap is a disc, an additive disc adds wherever it is
+		// drawn, and seven of them stacked drew seven bright ellipses up the
+		// chimney. The lamp read as a coil of rings. There is no arrangement
+		// of overlaps that hides a cap from a blend mode that cannot occlude.
 		//
-		// Weighted LOW, because a flame sits just above the burner, and
-		// narrowing as it rises, because that is what makes a stack of
-		// cylinders read as a chimney rather than as a jar.
-		{TEXT("Glass0"),    true,  FVector(0.f, 0.f,  -4.8f), FVector( 8.40f, 8.40f, 1.8f), 0.f, false, 0.50f},
-		{TEXT("Glass1"),    true,  FVector(0.f, 0.f,  -3.2f), FVector( 8.36f, 8.36f, 1.8f), 0.f, false, 0.80f},
-		{TEXT("Glass2"),    true,  FVector(0.f, 0.f,  -1.6f), FVector( 8.40f, 8.40f, 1.8f), 0.f, false, 1.00f},
-		{TEXT("Glass3"),    true,  FVector(0.f, 0.f,   0.0f), FVector( 8.34f, 8.34f, 1.8f), 0.f, false, 0.88f},
-		{TEXT("Glass4"),    true,  FVector(0.f, 0.f,   1.6f), FVector( 8.26f, 8.26f, 1.8f), 0.f, false, 0.66f},
-		{TEXT("Glass5"),    true,  FVector(0.f, 0.f,   3.2f), FVector( 8.10f, 8.10f, 1.8f), 0.f, false, 0.42f},
-		{TEXT("Glass6"),    true,  FVector(0.f, 0.f,   4.8f), FVector( 7.80f, 7.80f, 1.8f), 0.f, false, 0.20f},
+		// So the chimney is a single sleeve at an even brightness - which is
+		// what a piece of glass IS - and the vertical falloff is now the
+		// shape of the flame burning inside it, which is where the falloff
+		// comes from in life. Six fewer primitives and no seams at all.
+		{TEXT("Glass0"),    ELanternShape::Cylinder, FVector(0.f, 0.f,   0.0f), FVector( 8.40f, 8.40f, 11.0f), 0.f, false, 0.55f},
+
+		// **The flame itself, which the chimney did not have.** 2026-12-01.
+		//
+		// Until today the brightest thing the lamp could show was the chimney
+		// wall, so the lantern was an evenly glowing tube: a lamp with no
+		// wick in it, and nothing in frame to be the SOURCE of a light that
+		// is supposed to be the only one the player has.
+		//
+		// Four cones NESTED rather than stacked, every one standing on the
+		// burner at z -5.4 and each shorter and narrower than the last, with
+		// a dim sphere around their feet. The sphere is there because a cone
+		// has nothing but straight edges and a flame has none: four nested
+		// cones alone read as a hard amber pyramid, a shape no fire makes.
+		// Stacking was the first attempt and it read as a Christmas tree -
+		// four hard silhouettes in a row, each one's base a visible step on
+		// the one below. Nested, their edges never line up, and because the
+		// glass is additive they SUM: four layers at the wick, one at the
+		// tip, which is a teardrop clipping to white at the bottom and
+		// falling to orange at the top. That clip is the hot core, and an oil
+		// flame has one.
+		//
+		// Not blockers. A flame does not cast a shadow, and a shadow caster
+		// four centimetres from the light it is inside would shadow the whole
+		// floor the lamp is lighting.
+		{TEXT("FlameHalo"), ELanternShape::Sphere,   FVector(0.f, 0.f,  -3.4f), FVector( 4.40f, 4.40f, 6.4f), 0.f, false, 0.45f},
+		{TEXT("Flame0"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -2.9f), FVector( 3.40f, 3.40f, 5.0f), 0.f, false, 0.90f},
+		{TEXT("Flame1"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -3.3f), FVector( 2.60f, 2.60f, 4.2f), 0.f, false, 1.30f},
+		{TEXT("Flame2"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -3.7f), FVector( 1.80f, 1.80f, 3.4f), 0.f, false, 1.70f},
+		{TEXT("Flame3"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -4.1f), FVector( 1.10f, 1.10f, 2.6f), 0.f, false, 2.10f},
 
 		// The cage. Four uprights on a 10 cm circle at 45, 135, 225 and 315
 		// degrees - off the cardinal axes on purpose, so no bar sits exactly
 		// along the keeper's line of sight and vanishes.
-		{TEXT("CageNE"),    false, FVector( 3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
-		{TEXT("CageNW"),    false, FVector(-3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
-		{TEXT("CageSE"),    false, FVector( 3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
-		{TEXT("CageSW"),    false, FVector(-3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
+		{TEXT("CageNE"),    ELanternShape::Cube,     FVector( 3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
+		{TEXT("CageNW"),    ELanternShape::Cube,     FVector(-3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
+		{TEXT("CageSE"),    ELanternShape::Cube,     FVector( 3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
+		{TEXT("CageSW"),    ELanternShape::Cube,     FVector(-3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
 
 		// The rings the cage runs between. The lower one sits under the flame
 		// and is not a blocker, for the same reason the font is not.
-		{TEXT("RingLower"), true,  FVector(0.f, 0.f,  -5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, false, 0.f},
-		{TEXT("RingUpper"), true,  FVector(0.f, 0.f,   5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, true,  0.f},
+		{TEXT("RingLower"), ELanternShape::Cylinder, FVector(0.f, 0.f,  -5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, false, 0.f},
+		{TEXT("RingUpper"), ELanternShape::Cylinder, FVector(0.f, 0.f,   5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, true,  0.f},
 
-		// The hood, and the part that most changes how the ROOM looks: it is
-		// what stops a carried lamp washing the ceiling of a store whose
-		// ceiling is supposed to be the darkest thing in it.
-		{TEXT("Hood"),      true,  FVector(0.f, 0.f,   7.6f), FVector(11.4f, 11.4f, 3.2f),  0.f, true,  0.f},
-		{TEXT("VentCap"),   true,  FVector(0.f, 0.f,  10.0f), FVector( 6.0f,  6.0f, 1.8f),  0.f, true,  0.f},
+		// **The hood, now the shape a hood is.** It was a flat disc, which is
+		// a lid; a hurricane lantern's hood is a flared cone, and the flare
+		// is not decoration - it is what throws the light down and out rather
+		// than letting it off the top. It remains the part that most changes
+		// how the ROOM looks, because it is what stops a carried lamp washing
+		// the ceiling of a store whose ceiling is supposed to be the darkest
+		// thing in it.
+		//
+		// The vent stays a cylinder: a real one is a short chimney through
+		// the hood's narrow top, and it reads as one poking out of the cone.
+		{TEXT("Hood"),      ELanternShape::Cone,     FVector(0.f, 0.f,   8.2f), FVector(11.4f, 11.4f, 4.0f),  0.f, true,  0.f},
+		{TEXT("VentCap"),   ELanternShape::Cylinder, FVector(0.f, 0.f,   9.8f), FVector( 3.2f,  3.2f, 1.8f),  0.f, true,  0.f},
 
-		// The wire bail, leaning in to meet above the vent. Rolled struts
-		// rather than a modelled curve: two uprights and a grip read as a
-		// handle at arm's length and cost three primitives.
-		{TEXT("BailLeft"),  false, FVector(0.f, -4.1f, 14.4f), FVector(0.7f, 0.7f, 9.6f), -22.f, false, 0.f},
-		{TEXT("BailRight"), false, FVector(0.f,  4.1f, 14.4f), FVector(0.7f, 0.7f, 9.6f),  22.f, false, 0.f},
-		{TEXT("BailGrip"),  false, FVector(0.f,  0.0f, 18.6f), FVector(0.7f, 5.4f, 0.7f),   0.f, false, 0.f},
+		// **The bail, as an arc, and the sign that cost three builds.** A bail
+		// is a bent wire and the bend is most of what says an object is
+		// carried, so it is seven short segments on a circle: centre z 6.17,
+		// radius 5.33, ends landing by the upper ring at y +-5.1 and the
+		// crown passing 11.5, which is above the vent so the handle clears
+		// the hood instead of growing out of it.
+		//
+		// It came back from the first two stills as separated spikes around
+		// the hood, with gaps that the positions and lengths here cannot
+		// produce - segments 4.5 cm long on a 2.2 cm step have no room to
+		// leave a hole. Lengthening them did not close the gaps, which is the
+		// clue: a chain that still breaks when its links are doubled is not
+		// too short, it is pointing the wrong way. What settled it was
+		// replacing the arc with two straight struts leaning in, which came
+		// back leaning OUT. **A positive roll turns local +Z toward +Y**, the
+		// opposite of the hand this table was authored with, so every segment
+		// was rolled to the MIRROR of its own tangent: right at the crown,
+		// where the tangent is horizontal either way, and increasingly wrong
+		// toward the ends, which is exactly the pattern the stills showed.
+		//
+		// The rolls below are the tangent angle itself, not its negative.
+		// Seven primitives for a handle is a lot, and it is the handle of the
+		// object in frame every second of this game. Each is 2.8 cm on a
+		// 2.2 cm step, which overlaps by a quarter: enough that a chain of
+		// straight pieces reads as a curve, now that the pieces lie along it.
+		{TEXT("Bail0"),     ELanternShape::Cube,     FVector(0.f, -5.067f,  7.822f), FVector(0.7f, 0.7f, 2.80f),   18.1f, false, 0.f},
+		{TEXT("Bail1"),     ELanternShape::Cube,     FVector(0.f, -3.960f,  9.738f), FVector(0.7f, 0.7f, 2.80f),   42.1f, false, 0.f},
+		{TEXT("Bail2"),     ELanternShape::Cube,     FVector(0.f, -2.167f, 11.040f), FVector(0.7f, 0.7f, 2.80f),   66.0f, false, 0.f},
+		{TEXT("Bail3"),     ELanternShape::Cube,     FVector(0.f,  0.000f, 11.500f), FVector(0.7f, 0.7f, 2.80f),   90.0f, false, 0.f},
+		{TEXT("Bail4"),     ELanternShape::Cube,     FVector(0.f,  2.167f, 11.040f), FVector(0.7f, 0.7f, 2.80f),  114.0f, false, 0.f},
+		{TEXT("Bail5"),     ELanternShape::Cube,     FVector(0.f,  3.960f,  9.738f), FVector(0.7f, 0.7f, 2.80f),  137.9f, false, 0.f},
+		{TEXT("Bail6"),     ELanternShape::Cube,     FVector(0.f,  5.067f,  7.822f), FVector(0.7f, 0.7f, 2.80f),  161.9f, false, 0.f},
 	};
 
 	auto BuildLantern = [&](USceneComponent* Parent, bool bOnlyOwner,
@@ -427,7 +510,13 @@ ALLKCharacter::ALLKCharacter()
 			Piece->SetRelativeLocation(Part.CentreCm);
 			Piece->SetRelativeRotation(FRotator(0.f, 0.f, Part.RollDegrees));
 			Piece->SetRelativeScale3D(Part.SizeCm / 100.f);
-			Piece->SetStaticMesh(Part.bCylinder ? Cylinder.Object : Cube.Object);
+			switch (Part.Shape)
+			{
+			case ELanternShape::Cube:  Piece->SetStaticMesh(Cube.Object);     break;
+			case ELanternShape::Cone:   Piece->SetStaticMesh(Cone.Object);   break;
+			case ELanternShape::Sphere: Piece->SetStaticMesh(Sphere.Object); break;
+			default:                   Piece->SetStaticMesh(Cylinder.Object); break;
+			}
 			Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Piece->SetOnlyOwnerSee(bOnlyOwner);
 			Piece->SetOwnerNoSee(!bOnlyOwner);
@@ -845,9 +934,27 @@ void ALLKCharacter::MatchCoreGlowToLantern()
 
 	// One bulb: the spot's colour and the spot's flicker. Both cosmetic - the
 	// glows were never in the light field, and neither is the sputter.
-	const FLinearColor Warm = LanternLight->GetResolvedRules().WarmColor.ToLinearColor();
+	//
+	// The colour is the SPUTTERED one, not the authored one. Since 2026-12-01
+	// the flame cools as it dips, and a fill left on the declared warm would
+	// have made one flame cast two colours that disagree exactly when the
+	// flicker is most visible - which is the bug this line's predecessor
+	// fixed on 2026-11-28, arriving back by another road.
+	const FLinearColor Warm = LanternLight->GetCosmeticLightColor();
 	const float Sputter = LanternLight->GetCosmeticSputterScale();
 	const float Glow = LanternCoreGlowBaseCd * Sputter;
+
+	// **An unlit lantern has an unlit chamber.** The glass was driven from
+	// the authored emissive and the sputter alone, neither of which knows
+	// whether the lamp is burning, so a lantern switched off kept a glowing
+	// chimney: the one state in which the lamp is supposed to hide the keeper
+	// was the state in which it still shone. It read as correct for as long
+	// as it did because the gameplay light does go out, so the store went
+	// dark on cue while the object in the hand did not.
+	//
+	// The light's own visibility is the authority, which is what the core
+	// glows below already use rather than a second copy of the on/off state.
+	const float Lit = LanternLight->IsVisible() ? 1.f : 0.f;
 
 	// **And the glass, which is the part the player is looking at.** The
 	// chamber used to hold one brightness while the beam it supposedly
@@ -877,7 +984,7 @@ void ALLKCharacter::MatchCoreGlowToLantern()
 				? LanternGlassScales[Index]
 				: 1.f;
 			Glass->SetScalarParameterValue(
-				TEXT("CoreEmissive"), LanternCoreEmissiveBase * Scale * Sputter);
+				TEXT("CoreEmissive"), LanternCoreEmissiveBase * Scale * Sputter * Lit);
 		}
 	}
 

@@ -294,6 +294,29 @@ struct FLLKLanternSputterRules
 	/** How fast the noise moves. Low, so a full lantern breathes rather than buzzes. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0"))
 	float Hertz = 2.3f;
+
+	/**
+	 * How far toward ember the flame falls at the bottom of its dip.
+	 *
+	 * **A flame that dips gets redder, and this lantern's did not.** 2026-12-01.
+	 * The sputter moved one number - intensity - so the lamp read as a bulb on
+	 * a failing dimmer: the same colour, less of it. A real flame guttering is
+	 * a flame getting COLDER, and a colder flame is a redder one; that colour
+	 * shift is most of what makes an open flame legible as an open flame at a
+	 * distance where you cannot see it move.
+	 *
+	 * Zero means the colour holds still, which is what it did before. At 0.35
+	 * the deepest dip of a full lantern takes the authored (1, 0.82, 0.56) to
+	 * about (1, 0.65, 0.36) - a third of the way to ember, and arrived at by
+	 * the same route as the depth above: anything smaller was not visible in a
+	 * still.
+	 *
+	 * Cosmetic by the same contract as the depth. `ResolvedRules.WarmColor` is
+	 * never written, and `WarmColor` is what the data, the tests and anything
+	 * reading the lantern's declared colour see.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0", ClampMax = "1"))
+	float CoolingAtFullDip = 0.35f;
 };
 
 namespace LLKLanternFeel
@@ -416,6 +439,28 @@ namespace LLKLanternFeel
 	 * contract - see `FLLKLanternSputterRules`.
 	 */
 	LLK_API float SputterScale(float TimeSeconds, float ChargeFraction, const FLLKLanternSputterRules& Rules);
+
+	/**
+	 * The depth `SputterScale` is working with at this charge, in [0, 1].
+	 *
+	 * Exposed because the colour shift has to know how deep THIS dip could
+	 * have gone to know how deep it actually went. Deriving it a second time
+	 * beside the caller would be two copies of the charge ramp, and the day
+	 * one moved the flame would change colour on a schedule of its own.
+	 */
+	LLK_API float SputterDepth(float ChargeFraction, const FLLKLanternSputterRules& Rules);
+
+	/**
+	 * The flame's colour at this point in its dip: warm at the top, ember at
+	 * the bottom.
+	 *
+	 * Pure, and cosmetic by contract - see `CoolingAtFullDip`. `Depth` is
+	 * `SputterDepth` for the same frame; a depth of zero returns `Warm`
+	 * untouched rather than dividing by it.
+	 */
+	LLK_API FLinearColor CooledFlameColor(
+		const FLinearColor& Warm, float SputterScaleThisFrame, float Depth,
+		const FLLKLanternSputterRules& Rules);
 
 	/**
 	 * Advances the cosmetic filter by one frame.

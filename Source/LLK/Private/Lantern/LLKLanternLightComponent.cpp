@@ -278,6 +278,7 @@ void ULLKLanternLightComponent::TickSputter(float DeltaSeconds)
 	if (!IsVisible())
 	{
 		SputterScaleThisFrame = 1.f;
+		CosmeticColorThisFrame = ResolvedRules.WarmColor.ToLinearColor();
 		return;
 	}
 
@@ -294,6 +295,27 @@ void ULLKLanternLightComponent::TickSputter(float DeltaSeconds)
 	// reports, so the flicker cannot reach relic legibility, the Warden or a
 	// Sweeper.
 	SetIntensity(ResolvedRules.Intensity * SputterScaleThisFrame);
+
+	// **And the visible COLOUR, for the same reason and under the same
+	// contract.** 2026-12-01. The sputter moved one number until today, so a
+	// dip was the same light with less of it - which is a dimmer, not a
+	// flame. A guttering flame is a cooling flame, and a cooling flame goes
+	// red; see `FLLKLanternSputterRules::CoolingAtFullDip`.
+	//
+	// `ResolvedRules.WarmColor` is the authored colour and stays the
+	// authored colour. This writes the component's render state only, which
+	// no gameplay read touches - the same line `SetIntensity` above walks.
+	const FLinearColor Cooled = LLKLanternFeel::CooledFlameColor(
+		ResolvedRules.WarmColor.ToLinearColor(), SputterScaleThisFrame,
+		LLKLanternFeel::SputterDepth(ChargeFraction, SputterRules), SputterRules);
+	// Compared loosely before writing: a colour is stored 8-bit per channel,
+	// so a shift smaller than a step is a render-state dirty for nothing,
+	// every frame, on the one light that is always on screen.
+	if (!CosmeticColorThisFrame.Equals(Cooled, 0.004f))
+	{
+		CosmeticColorThisFrame = Cooled;
+		SetLightColor(Cooled);
+	}
 }
 
 void ULLKLanternLightComponent::BeginPlay()
@@ -365,7 +387,11 @@ void ULLKLanternLightComponent::ResolveAndApplyLight()
 	ApplyActiveLevel();
 
 	SetIntensity(ResolvedRules.Intensity);
-	SetLightColor(ResolvedRules.WarmColor.ToLinearColor());
+	// Seeded as well as applied, because `TickSputter` compares against this
+	// before writing: left at white, the first frame's cooled colour would
+	// test "unchanged" against a colour the light never had.
+	CosmeticColorThisFrame = ResolvedRules.WarmColor.ToLinearColor();
+	SetLightColor(CosmeticColorThisFrame);
 	SetCastShadows(ResolvedRules.bCastsShadows);
 
 	if (LightSource == ELLKDataSource::Fallback)

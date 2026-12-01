@@ -229,6 +229,16 @@ public:
 	float GetCosmeticSputterScale() const { return SputterScaleThisFrame; }
 
 	/**
+	 * This frame's visible colour: the authored warm, cooled toward ember by
+	 * however deep into its dip the flame is.
+	 *
+	 * For the keeper's core glow to follow, so one flame does not cast two
+	 * colours. Cosmetic - `GetResolvedRules().WarmColor` is still the
+	 * lantern's declared colour and is what the data and the tests read.
+	 */
+	FLinearColor GetCosmeticLightColor() const { return CosmeticColorThisFrame; }
+
+	/**
 	 * The inner cone as a fraction of the authored outer one.
 	 *
 	 * In code and not in `data/` on purpose: it softens the falloff and
@@ -369,6 +379,9 @@ protected:
 
 	/** The last multiplier applied, so the core glow can follow it. */
 	float SputterScaleThisFrame = 1.f;
+
+	/** Last frame's cooled colour, so a colour that has not moved is not rewritten. */
+	FLinearColor CosmeticColorThisFrame = FLinearColor::White;
 
 	/** Pushes the active level's reach and cone onto the light. Instant, by design. */
 	void ApplyActiveLevel();
