@@ -403,9 +403,33 @@ check(
   );
   check(
     "the mesh and the beam share a parent",
-    /BuildLanternSilhouette\(LanternBob, LanternGlass/.test(character)
+    /BuildLantern\(LanternBob, true, LanternParts, LanternGlass\)/.test(character)
       && /LanternLight->SetupAttachment\(LanternBob\)/.test(character),
     "a lamp whose light does not travel with it reads as a projected texture",
+  );
+  // **One inventory of the lamp, not two.** The assembly used to be twelve
+  // named components and `OnLanternPossessionChanged` restated all twelve by
+  // hand. A part added to one list and not the other would stay visible in
+  // the hand of a boy who has not picked up a lantern yet, and nothing would
+  // say so. The same shape of bug applies to the glass gradient, whose
+  // per-segment brightness is derived from the part table rather than
+  // restated beside it.
+  check(
+    "the possession toggle reads the list the parts were built into",
+    /for \(const TArray<TObjectPtr<UStaticMeshComponent>>\* Set : \{&LanternParts, &RemoteLanternParts\}\)/.test(character)
+      && !/LanternCageLeft|LanternCageRight|LanternHandle/.test(character),
+    "a second hand-written inventory of the lamp is one that falls behind it",
+  );
+  check(
+    "the glass gradient comes from the part table, not from a second list",
+    /LanternGlassScales\.Add\(Part\.EmissiveScale\)/.test(character),
+    "otherwise a segment can be added with no brightness of its own and simply go dark",
+  );
+  check(
+    "the lamp's own mesh receives no light",
+    /SetLightingChannels\(false, true, false\)/.test(character),
+    "at five centimetres a fill light puts six thousand lux on the cage; unlit, " +
+      "it is a dark cage read against its own emissive chamber, which is what a lantern is",
   );
   // **A light with no body.** `VolumetricScatteringIntensity` was set nowhere
   // in this project, so you saw the disc the lantern lit and never the
@@ -416,16 +440,34 @@ check(
     /VolumetricScatteringIntensity = /.test(lightImpl),
     "a carried flame you cannot see between the glass and the floor is a flashlight texture",
   );
-  check(
-    "and the cage blocks its own light",
-    /bCastInsetShadow = true/.test(character)
-      && /LanternCageLeft\.Get\(\), LanternCageRight\.Get\(\), LanternTop\.Get\(\)/.test(character),
-    "a hooded lamp whose hood blocks nothing is a glowing ball; the top cap is " +
-      "also what stops a hand lamp lighting the store's ceiling",
-  );
+  // Some parts block light and some deliberately do not, which is the whole
+  // content of the claim: a hood that blocks nothing is a glowing ball, and a
+  // fuel font that blocks everything stamps a black disc at the keeper's feet.
+  // Counting both answers in the table is what says the distinction is being
+  // made rather than a flag being set everywhere.
+  {
+    // Sliced rather than matched: the table is multi-line and a regex
+    // for its closing brace is one newline escape away from being a
+    // syntax error in this file.
+    const tableStart = character.indexOf("static const FLanternPart Parts[] = {");
+    const table = tableStart < 0
+      ? ""
+      : character.slice(tableStart, character.indexOf("auto BuildLantern", tableStart));
+    const blockers = (table.match(/,\s*true,\s*0\.f\}/g) || []).length;
+    const passers = (table.match(/,\s*false,\s*[01]/g) || []).length;
+    check(
+      "and the cage blocks its own light while the font does not",
+      /Piece->SetCastShadow\(Part\.bBlocksLight\);/.test(character)
+        && /bCastInsetShadow = true/.test(character)
+        && blockers >= 4 && passers >= 4,
+      `${blockers} parts block light and ${passers} pass it. A hooded lamp whose ` +
+        "hood blocks nothing is a glowing ball, and the hood is also what stops a " +
+        "hand lamp lighting the store's ceiling",
+    );
+  }
   check(
     "the glass dims when the flame does",
-    /SetScalarParameterValue\(TEXT\("CoreEmissive"\)/.test(character),
+    /SetScalarParameterValue\(\s*TEXT\("CoreEmissive"\)/.test(character),
     "a chamber that holds one brightness while its own beam flickers reads as a texture",
   );
 }

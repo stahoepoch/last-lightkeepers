@@ -262,9 +262,26 @@ struct FLLKLanternSputterRules
 {
 	GENERATED_BODY()
 
-	/** Fraction of intensity a full lantern's flicker may remove. Barely there. */
+	/**
+	 * Fraction of intensity a full lantern's flicker may remove.
+	 *
+	 * **0.04 -> 0.14 on 2026-12-01.** Four per cent is below what a person
+	 * can see. The noise underneath was already good - two octaves of Perlin,
+	 * so it wanders instead of strobing - and all of it was being spent
+	 * moving a light by a twenty-fifth of a stop, which is to say the lantern
+	 * held perfectly steady and read as a texture rather than a flame.
+	 *
+	 * Fourteen per cent is about a fifth of a stop at the bottom of the dip.
+	 * It is visible on the floor, it makes the cage shadows breathe, and it
+	 * is still nowhere near the failing-bulb stutter `DepthAtEmpty` is for.
+	 *
+	 * Cosmetic in the strongest sense this project has: `TickSputter` scales
+	 * the component's visible intensity and never `ResolvedRules`, and it is
+	 * `ResolvedRules` that `GetLitLightSources` reports. The flicker cannot
+	 * reach relic legibility, the Warden or a Sweeper.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0", ClampMax = "1"))
-	float DepthAtFullCharge = 0.04f;
+	float DepthAtFullCharge = 0.14f;
 
 	/** Fraction an empty lantern's may remove. Reads as a failing bulb. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0", ClampMax = "1"))

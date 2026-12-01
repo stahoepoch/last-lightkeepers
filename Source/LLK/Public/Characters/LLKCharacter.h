@@ -557,9 +557,51 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
 	TObjectPtr<USceneComponent> RemoteLanternBob;
 
-	/** Temporary glass chamber of the carried lantern. Replaced by authored art later. */
+	/**
+	 * The segments of the glass chamber, bottom to top.
+	 *
+	 * Kept apart from the rest of the assembly because these are the only
+	 * pieces that are not just shape: they carry the core material, and so
+	 * they are what the flicker is driven through. Five of them rather than
+	 * one because the gradient a flame makes inside a chimney had to be built
+	 * out of geometry - see `EmissiveScale` in the part table for why a
+	 * shader could not do it in this build.
+	 */
 	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> LanternGlass;
+	TArray<TObjectPtr<UStaticMeshComponent>> LanternGlass;
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<TObjectPtr<UStaticMeshComponent>> RemoteLanternGlass;
+
+	/**
+	 * How bright each segment burns relative to the authored value.
+	 *
+	 * Derived from the part table at construction, never restated. One array
+	 * indexes either lamp, because both are built from the same table in the
+	 * same order.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<float> LanternGlassScales;
+
+	/**
+	 * Every piece of the carried lamp, in the order it was built.
+	 *
+	 * **One inventory, not two.** This used to be twelve named component
+	 * pointers plus a hand-written list of the same twelve inside
+	 * `OnLanternPossessionChanged`. A part added to the assembly and not to
+	 * that list would stay visible in the hand of a boy who has not picked up
+	 * a lantern yet, and nothing anywhere would say so. The list is now built
+	 * where the parts are, so it cannot fall behind them.
+	 *
+	 * Presentation only. Not one of these may reach the gameplay light field:
+	 * see `LanternAnchor`.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<TObjectPtr<UStaticMeshComponent>> LanternParts;
+
+	/** The same lamp again, on the keeper mesh's palm, for everyone else. */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<TObjectPtr<UStaticMeshComponent>> RemoteLanternParts;
 
 	/**
 	 * Show or hide the whole carried instrument.
@@ -571,41 +613,6 @@ protected:
 	 */
 	UFUNCTION()
 	void OnLanternPossessionChanged(bool bHasLantern);
-
-	/** Temporary hard-surface silhouette: two caps, cage rails and a carry handle. */
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> LanternTop;
-
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> LanternBase;
-
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> LanternCageLeft;
-
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> LanternCageRight;
-
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> LanternHandle;
-
-	/** The same temporary silhouette, visible to teammates from the palm socket. */
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> RemoteLanternGlass;
-
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> RemoteLanternTop;
-
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> RemoteLanternBase;
-
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> RemoteLanternCageLeft;
-
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> RemoteLanternCageRight;
-
-	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
-	TObjectPtr<UStaticMeshComponent> RemoteLanternHandle;
 
 	/** Cosmetic near-field glow only. It is never exposed to the gameplay light field. */
 	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
@@ -642,10 +649,10 @@ protected:
 	 * driven per frame. Cosmetic: nothing reads them back.
 	 */
 	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> LanternGlassMaterial;
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> LanternGlassMaterials;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> RemoteLanternGlassMaterial;
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> RemoteLanternGlassMaterials;
 
 	/** The authored `CoreEmissive` the sputter scales. Read from the instance at BeginPlay. */
 	float LanternCoreEmissiveBase = 1.f;

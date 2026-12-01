@@ -757,3 +757,81 @@ project had ever taken of Boswell's contained no carried light.
 
 **Nobody has walked it.** `llk.Exposure.Offset -1` brings a stop back live if
 two is too far. The pin, the fog scale and the intensity are seeds, not locks.
+
+## 101. The lamp was six engine primitives and its flame was one flat value
+
+Chris, 2026-12-01, after row 100: *"keep on the lantern look. It's the
+future."*
+
+Row 100 fixed what the lantern **did**. This is what it **is**. The assembly
+in the keeper's hand was a cylinder, two caps, two bars and a block, and the
+chamber the light supposedly came out of held one uniform orange across its
+whole height. At arm's length, in frame every second of the game.
+
+**The lamp.** A railroad hurricane lantern, 11.4 cm across and 32 cm from the
+base of the font to the top of the bail against a 134 cm boy: fuel font,
+font neck, burner, a seven-segment glass chimney, four cage uprights between
+two rings, a hood, a vent cap and a leaning wire bail. Still engine
+primitives and still explicitly a placeholder for authored art — but a
+placeholder is what gets looked at for months.
+
+Parts are authored in **centimetres** in one table and divided by 100 once.
+The old code wrote scale vectors like `(0.017, 0.015, 0.145)` and nobody
+could read a shape out of them.
+
+**Which parts block light is now a property of the part, and both answers
+appear.** The hood, vent cap, upper ring and four cage uprights cast; the
+fuel font, the lower ring and the glass do not. A hood that blocks nothing is
+a glowing ball — and the hood is also what stops a hand lamp washing the
+ceiling of a store whose ceiling is supposed to be the darkest thing in it. A
+font that blocks everything stamps a hard black disc at the keeper's feet,
+which is the pool the light is pitched down to make.
+
+**The flame.** The chamber is seven stacked segments on a profile weighted
+low, narrowing as it rises, each with its own dynamic instance and each
+flickering. The gradient is built out of geometry because it could not be
+built out of a shader: this build's Python exposes almost nothing on material
+expressions — no parameter names, no constants, not even `Fresnel`'s
+exponent — so a graph written from a tool could not have been driven by the
+per-frame flicker at all. A `M_LLK_LanternFlame` was started and abandoned on
+that finding rather than shipped as a graph nobody could drive.
+
+Five segments was the first attempt and it read as three painted bands: the
+steps were too coarse, and every segment shared a diameter, which made the
+overlapping side faces exactly coplanar and drew z-fighting lines across the
+glass. Seven segments, no neighbouring pair differing by more than a fifth,
+and diameters alternating by four hundredths of a centimetre — invisible, and
+enough to give the depth buffer an answer.
+
+**The flicker was 4%, which is below what a person can see.** The noise
+underneath was already good — two octaves of Perlin, so it wanders instead of
+strobing — and all of it was being spent moving a light by a twenty-fifth of
+a stop. `DepthAtFullCharge` 0.04 → 0.14, about a fifth of a stop at the
+bottom of the dip. Visible on the floor, and it makes the cage shadows
+breathe. Still nowhere near `DepthAtEmpty`'s failing-bulb stutter.
+
+**Two inventories became one.** The assembly was twelve named components and
+`OnLanternPossessionChanged` restated all twelve by hand; a part added to one
+and not the other would have stayed visible in the hand of a boy who has not
+picked up a lantern yet, and nothing would have said so. Parts now go into an
+array as they are built, and the glass gradient is derived from the same
+table rather than restated beside it.
+
+**Framing went on `LanternSway`, not on `LanternAnchor`.** The rebuilt lamp
+filled the corner of the screen and the obvious fix is to nudge the anchor —
+which is the one node this architecture exists to protect, because the storm,
+the Sweeper and every relic read resolve through it. The offset went on the
+node that is already allowed to move, and the feel filter sways around it.
+
+**A mistake worth recording.** Partway through, a Python edit sliced between
+two markers where the second also appeared *before* the first. The slice came
+back empty and `str.replace("", x)` inserts `x` between every character of the
+file: `LLKCharacter.cpp` went from 1,688 lines to 2.26 million. Recovered with
+`git checkout --` and redone; every slice in the redo script asserts that its
+end marker follows its start. The cost was the uncommitted work on one file,
+which is the argument for committing row 100 when it was done rather than
+carrying two passes at once.
+
+149 checks in `tests/light-authority.test.mjs`, 165 data checks, 55 in engine.
+Verified from stills at the new pin with `llk.Lantern.Grant`. **Chris has not
+walked it.**

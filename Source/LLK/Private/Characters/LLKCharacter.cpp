@@ -210,6 +210,21 @@ ALLKCharacter::ALLKCharacter()
 	LanternSway = CreateDefaultSubobject<USceneComponent>(TEXT("LanternSway"));
 	LanternSway->SetupAttachment(LanternAnchor);
 
+	// **Where the lamp is FRAMED, as opposed to where it honestly is.**
+	//
+	// The rebuilt lantern is 32 cm tall and it filled the corner of the
+	// screen at the anchor's own pose. The obvious fix - nudge
+	// `LanternAnchor` - is the one this architecture exists to refuse: that
+	// node is what the storm, the Sweeper and every relic read resolve
+	// through, and moving it to improve a composition would move the game.
+	//
+	// So the framing offset lives here instead, on the node that is already
+	// allowed to move, and the feel filter sways around it:
+	// `ULLKLanternLightComponent` captures this as its base pose. Down and
+	// forward, so the lamp hangs below the sightline with the bail reaching
+	// up into the lower corner rather than the hood sitting mid-frame.
+	LanternSway->SetRelativeLocation(FVector(9.f, 1.f, -4.f));
+
 	RemoteLanternSway = CreateDefaultSubobject<USceneComponent>(TEXT("RemoteLanternSway"));
 	RemoteLanternSway->SetupAttachment(RemoteLanternAnchor);
 
@@ -241,11 +256,11 @@ ALLKCharacter::ALLKCharacter()
 	LanternLight->SetGameplayAnchor(LanternAnchor);
 	LanternLight->SetCosmeticRoot(LanternSway);
 
-	// Inside the glass, not at the hand's origin. The chamber's centre is
-	// z-4 (see `BuildLanternSilhouette` below), and a flame that renders four
-	// centimetres above its own glass is the same mistake as a flame that
-	// swings out of it.
-	LanternLight->SetRelativeLocation(FVector(0.f, 0.f, -4.f));
+	// Inside the glass, just above the burner. The chamber runs from z -5.5
+	// to +5.5 in the part table below and a flame sits low in a chimney, so
+	// this is not its centre. A flame that renders outside its own glass is
+	// the same mistake as one that swings out of it.
+	LanternLight->SetRelativeLocation(FVector(0.f, 0.f, -2.f));
 
 	// **A lantern hangs; it does not aim.** Chris, 2026-11-30: "the lantern is
 	// the problem, take it apart."
@@ -271,121 +286,201 @@ ALLKCharacter::ALLKCharacter()
 	// centimetre. Only the shape of the light does.
 	LanternLight->SetRelativeRotation(FRotator(-60.f, 0.f, 0.f));
 
-	// A visible instrument before authored art exists. This is intentionally
-	// simple hard-surface assembly, not a disguised final asset: the player
-	// needs a base, glass chamber, cage and handle in frame so the light reads
-	// as carried equipment rather than a camera flashlight. Every part remains
-	// below LanternAnchor, the one position gameplay reads.
+	// **The lamp, rebuilt as a lamp.** Chris, 2026-12-01: *"keep on the
+	// lantern look. It's the future."*
+	//
+	// This was six engine primitives - a cylinder, two caps, two bars and a
+	// block - and it read as what it was. It is now a railroad hurricane
+	// lantern: a fuel font, a burner, a glass chimney in five segments, a
+	// four-bar cage between two rings, a hood, a vent cap and a wire bail.
+	// Still engine primitives and still explicitly a placeholder for authored
+	// art, but a placeholder is what the player looks at for months and this
+	// one is in frame every second of the game.
+	//
+	// Several of those parts earn their place twice over, because they block
+	// light as well as describe a shape: the hood stops a hand lamp lighting
+	// the ceiling, and the four cage uprights rake bars of shadow across the
+	// floor as the keeper walks. That is the most recognisable thing a caged
+	// lantern does, and the old assembly did none of it.
+	//
+	// Dimensions are centimetres against a 134 cm boy. The lamp is 11.4 cm
+	// across and about 32 cm from the base of the font to the top of the
+	// bail - a real railroad lantern's size, which is big in a child's hand.
 	const ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(
 		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	const ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(
 		TEXT("/Engine/BasicShapes/Cube.Cube"));
-	// The core material has always existed, but the temporary lantern assembly
-	// never assigned it to its glass chamber.  That left a point light floating
-	// inside an untextured engine cylinder: technically illuminated, but not an
-	// object the eye could believe was supplying the light.
 	const ConstructorHelpers::FObjectFinder<UMaterialInterface> LanternCoreMaterial(
 		TEXT("/Game/LLK/Materials/MI_LLK_LanternCore_Working.MI_LLK_LanternCore_Working"));
 
-	auto ConfigureLanternPart = [](UStaticMeshComponent* Part, USceneComponent* Parent,
-		const FVector& Location, const FVector& Scale, UStaticMesh* Shape, bool bOnlyOwner)
+	struct FLanternPart
 	{
-		Part->SetupAttachment(Parent);
-		Part->SetRelativeLocation(Location);
-		Part->SetRelativeScale3D(Scale);
-		Part->SetStaticMesh(Shape);
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetOnlyOwnerSee(bOnlyOwner);
-		Part->SetOwnerNoSee(!bOnlyOwner);
-		// The carried source must not cast a shadow through the player's own
-		// camera. The world light remains shadow-casting. Overridden below
-		// for the three parts that are supposed to block light.
-		Part->SetCastShadow(false);
-
-		// **The lamp is a silhouette, not a lit object.** 2026-12-01.
-		//
-		// These parts sit four to eighteen centimetres from a light. Inverse
-		// square does not care that they are small: at five centimetres a
-		// 15 cd source puts six thousand lux on the cage, so the first still
-		// of the overhauled lantern showed a blown white bar and an orange
-		// block where a lantern should be - the brightest thing in a frame
-		// whose whole point was darkness.
-		//
-		// Moving them to a lighting channel no light in this game uses makes
-		// them receive nothing, which is both the fix and the correct look: a
-		// real lantern is a dark cage read against its own glowing chamber,
-		// and the chamber here is emissive, so it needs no light to be seen.
-		FLightingChannels Unlit;
-		Unlit.bChannel0 = false;
-		Unlit.bChannel1 = true;
-		Part->SetLightingChannels(Unlit.bChannel0, Unlit.bChannel1, Unlit.bChannel2);
+		const TCHAR* Name;
+		bool bCylinder;
+		FVector CentreCm;
+		// Cylinder: (diameter, diameter, height). Cube: (x, y, z). Engine
+		// primitives are one metre in every axis, so parts are authored in
+		// centimetres and divided once, in one place. The old code wrote raw
+		// scale vectors like (0.017, 0.015, 0.145) and nobody could read a
+		// shape out of them.
+		FVector SizeCm;
+		float RollDegrees;
+		// Casts a shadow from the lantern's own light.
+		bool bBlocksLight;
+		/**
+		 * Non-zero makes this a segment of the glass chamber, and says how
+		 * brightly it burns relative to the authored value.
+		 *
+		 * **The gradient is built out of geometry because it could not be
+		 * built out of a shader.** A flame behind glass is bright low in the
+		 * chimney and dies toward the cap; a chamber at one flat value reads
+		 * as an orange tube with bars in front of it, which is exactly what
+		 * the first stills of this lamp showed. The obvious fix is a vertical
+		 * falloff in the material - and this build's Python exposes almost
+		 * nothing on material expressions, no parameter names and no
+		 * constants, so a graph written from a tool could not have been
+		 * driven by the flicker at all. Five stacked segments with their own
+		 * instances get the same read, work with the one parameter the
+		 * existing material already has, and every one of them flickers.
+		 */
+		float EmissiveScale;
 	};
 
-	LanternGlass = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LanternGlass_Temporary"));
-	LanternTop = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LanternTop_Temporary"));
-	LanternBase = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LanternBase_Temporary"));
-	LanternCageLeft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LanternCageLeft_Temporary"));
-	LanternCageRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LanternCageRight_Temporary"));
-	LanternHandle = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LanternHandle_Temporary"));
+	// Z 0 is the middle of the glass chamber. The light sits at z -2, just
+	// above the burner, because that is where a flame is.
+	static const FLanternPart Parts[] = {
+		// The fuel font and its shoulder. Deliberately NOT blockers: a solid
+		// disc immediately under the flame would stamp a hard black circle on
+		// the floor at the keeper's feet, and the pool landing in front of him
+		// is the whole reason the light is pitched down.
+		{TEXT("Font"),      true,  FVector(0.f, 0.f, -11.0f), FVector(11.0f, 11.0f, 6.0f),  0.f, false, 0.f},
+		{TEXT("FontNeck"),  true,  FVector(0.f, 0.f,  -7.4f), FVector( 7.6f,  7.6f, 1.6f),  0.f, false, 0.f},
+		{TEXT("Burner"),    true,  FVector(0.f, 0.f,  -6.2f), FVector( 4.4f,  4.4f, 1.6f),  0.f, false, 0.f},
 
-	RemoteLanternGlass = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RemoteLanternGlass_Temporary"));
-	RemoteLanternTop = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RemoteLanternTop_Temporary"));
-	RemoteLanternBase = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RemoteLanternBase_Temporary"));
-	RemoteLanternCageLeft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RemoteLanternCageLeft_Temporary"));
-	RemoteLanternCageRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RemoteLanternCageRight_Temporary"));
-	RemoteLanternHandle = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RemoteLanternHandle_Temporary"));
+		// The chamber, in seven stacked segments, which is the gradient a
+		// flame makes inside a chimney built out of geometry.
+		//
+		// **Two things were wrong with the first attempt at five.** The steps
+		// were coarse enough to read as three painted bands rather than as a
+		// falloff, so there are seven now and no neighbouring pair differs by
+		// more than a fifth. And every segment had the same diameter, which
+		// made the overlapping side faces exactly coplanar: that is
+		// z-fighting, and it drew the hard horizontal lines across the glass
+		// that made the bands obvious in the first place. The diameters
+		// alternate by four hundredths of a centimetre - invisible, and
+		// enough to give the depth buffer an answer.
+		//
+		// Weighted LOW, because a flame sits just above the burner, and
+		// narrowing as it rises, because that is what makes a stack of
+		// cylinders read as a chimney rather than as a jar.
+		{TEXT("Glass0"),    true,  FVector(0.f, 0.f,  -4.8f), FVector( 8.40f, 8.40f, 1.8f), 0.f, false, 0.50f},
+		{TEXT("Glass1"),    true,  FVector(0.f, 0.f,  -3.2f), FVector( 8.36f, 8.36f, 1.8f), 0.f, false, 0.80f},
+		{TEXT("Glass2"),    true,  FVector(0.f, 0.f,  -1.6f), FVector( 8.40f, 8.40f, 1.8f), 0.f, false, 1.00f},
+		{TEXT("Glass3"),    true,  FVector(0.f, 0.f,   0.0f), FVector( 8.34f, 8.34f, 1.8f), 0.f, false, 0.88f},
+		{TEXT("Glass4"),    true,  FVector(0.f, 0.f,   1.6f), FVector( 8.26f, 8.26f, 1.8f), 0.f, false, 0.66f},
+		{TEXT("Glass5"),    true,  FVector(0.f, 0.f,   3.2f), FVector( 8.10f, 8.10f, 1.8f), 0.f, false, 0.42f},
+		{TEXT("Glass6"),    true,  FVector(0.f, 0.f,   4.8f), FVector( 7.80f, 7.80f, 1.8f), 0.f, false, 0.20f},
 
-	auto BuildLanternSilhouette = [&ConfigureLanternPart, Cylinder, Cube, LanternCoreMaterial](USceneComponent* Parent,
-		UStaticMeshComponent* Glass, UStaticMeshComponent* Top, UStaticMeshComponent* Base,
-		UStaticMeshComponent* CageLeft, UStaticMeshComponent* CageRight, UStaticMeshComponent* Handle,
-		bool bOnlyOwner)
+		// The cage. Four uprights on a 10 cm circle at 45, 135, 225 and 315
+		// degrees - off the cardinal axes on purpose, so no bar sits exactly
+		// along the keeper's line of sight and vanishes.
+		{TEXT("CageNE"),    false, FVector( 3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
+		{TEXT("CageNW"),    false, FVector(-3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
+		{TEXT("CageSE"),    false, FVector( 3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
+		{TEXT("CageSW"),    false, FVector(-3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
+
+		// The rings the cage runs between. The lower one sits under the flame
+		// and is not a blocker, for the same reason the font is not.
+		{TEXT("RingLower"), true,  FVector(0.f, 0.f,  -5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, false, 0.f},
+		{TEXT("RingUpper"), true,  FVector(0.f, 0.f,   5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, true,  0.f},
+
+		// The hood, and the part that most changes how the ROOM looks: it is
+		// what stops a carried lamp washing the ceiling of a store whose
+		// ceiling is supposed to be the darkest thing in it.
+		{TEXT("Hood"),      true,  FVector(0.f, 0.f,   7.6f), FVector(11.4f, 11.4f, 3.2f),  0.f, true,  0.f},
+		{TEXT("VentCap"),   true,  FVector(0.f, 0.f,  10.0f), FVector( 6.0f,  6.0f, 1.8f),  0.f, true,  0.f},
+
+		// The wire bail, leaning in to meet above the vent. Rolled struts
+		// rather than a modelled curve: two uprights and a grip read as a
+		// handle at arm's length and cost three primitives.
+		{TEXT("BailLeft"),  false, FVector(0.f, -4.1f, 14.4f), FVector(0.7f, 0.7f, 9.6f), -22.f, false, 0.f},
+		{TEXT("BailRight"), false, FVector(0.f,  4.1f, 14.4f), FVector(0.7f, 0.7f, 9.6f),  22.f, false, 0.f},
+		{TEXT("BailGrip"),  false, FVector(0.f,  0.0f, 18.6f), FVector(0.7f, 5.4f, 0.7f),   0.f, false, 0.f},
+	};
+
+	auto BuildLantern = [&](USceneComponent* Parent, bool bOnlyOwner,
+		TArray<TObjectPtr<UStaticMeshComponent>>& OutParts,
+		TArray<TObjectPtr<UStaticMeshComponent>>& OutGlass)
 	{
-		// Engine primitives are one metre across.  These dimensions make a
-		// roughly 18 cm wide, 32 cm tall service lantern rather than a barrel.
-		ConfigureLanternPart(Glass, Parent, FVector(0.f, 0.f, -4.f), FVector(0.08f, 0.08f, 0.13f), Cylinder.Object, bOnlyOwner);
-		if (LanternCoreMaterial.Succeeded())
+		for (const FLanternPart& Part : Parts)
 		{
-			Glass->SetMaterial(0, LanternCoreMaterial.Object);
+			const FString SubobjectName = FString::Printf(
+				TEXT("Lantern_%s_%s"), Part.Name, bOnlyOwner ? TEXT("Held") : TEXT("Seen"));
+			UStaticMeshComponent* Piece =
+				CreateDefaultSubobject<UStaticMeshComponent>(*SubobjectName);
+			if (Piece == nullptr)
+			{
+				continue;
+			}
+
+			Piece->SetupAttachment(Parent);
+			Piece->SetRelativeLocation(Part.CentreCm);
+			Piece->SetRelativeRotation(FRotator(0.f, 0.f, Part.RollDegrees));
+			Piece->SetRelativeScale3D(Part.SizeCm / 100.f);
+			Piece->SetStaticMesh(Part.bCylinder ? Cylinder.Object : Cube.Object);
+			Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Piece->SetOnlyOwnerSee(bOnlyOwner);
+			Piece->SetOwnerNoSee(!bOnlyOwner);
+
+			// **The lamp is a silhouette, not a lit object.** 2026-12-01.
+			//
+			// These parts sit two to eighteen centimetres from a light.
+			// Inverse square does not care that they are small: at five
+			// centimetres a 15 cd source puts six thousand lux on the cage,
+			// and the first still of the overhauled lantern showed a blown
+			// white bar where a lamp should be - the brightest thing in a
+			// frame whose whole point was darkness.
+			//
+			// A lighting channel no light in this game uses makes them
+			// receive nothing, which is both the fix and the correct look: a
+			// real lantern is a dark cage read against its own glowing
+			// chamber, and the chamber is emissive, so it needs no light.
+			Piece->SetLightingChannels(false, true, false);
+
+			// Only the parts that are supposed to block light do. A hood that
+			// blocks nothing is a glowing ball; a font that blocks everything
+			// is a black disc underfoot.
+			Piece->SetCastShadow(Part.bBlocksLight);
+			if (Part.bBlocksLight)
+			{
+				// Centimetres from the source, where a whole-scene shadow map
+				// has no resolution to spare. An inset shadow is the one
+				// built for geometry this close to a light.
+				Piece->bCastInsetShadow = true;
+			}
+
+			if (Part.EmissiveScale > 0.f && LanternCoreMaterial.Succeeded())
+			{
+				Piece->SetMaterial(0, LanternCoreMaterial.Object);
+				OutGlass.Add(Piece);
+			}
+
+			OutParts.Add(Piece);
 		}
-		ConfigureLanternPart(Top, Parent, FVector(0.f, 0.f, 4.f), FVector(0.10f, 0.10f, 0.03f), Cylinder.Object, bOnlyOwner);
-		ConfigureLanternPart(Base, Parent, FVector(0.f, 0.f, -12.f), FVector(0.10f, 0.10f, 0.035f), Cylinder.Object, bOnlyOwner);
-		ConfigureLanternPart(CageLeft, Parent, FVector(0.f, -7.f, -4.f), FVector(0.017f, 0.015f, 0.145f), Cube.Object, bOnlyOwner);
-		ConfigureLanternPart(CageRight, Parent, FVector(0.f, 7.f, -4.f), FVector(0.017f, 0.015f, 0.145f), Cube.Object, bOnlyOwner);
-		ConfigureLanternPart(Handle, Parent, FVector(0.f, 0.f, 14.f), FVector(0.05f, 0.02f, 0.016f), Cube.Object, bOnlyOwner);
 	};
 
-	// Under the sway node, so the instrument and its light are one object.
-	BuildLanternSilhouette(LanternBob, LanternGlass, LanternTop, LanternBase,
-		LanternCageLeft, LanternCageRight, LanternHandle, true);
-	BuildLanternSilhouette(RemoteLanternBob, RemoteLanternGlass, RemoteLanternTop, RemoteLanternBase,
-		RemoteLanternCageLeft, RemoteLanternCageRight, RemoteLanternHandle, false);
+	BuildLantern(LanternBob, true, LanternParts, LanternGlass);
+	BuildLantern(RemoteLanternBob, false, RemoteLanternParts, RemoteLanternGlass);
 
-	// **The cage has to throw the cage.** 2026-12-01.
-	//
-	// Every part of this assembly was built shadowless, which made the most
-	// recognisable thing about a caged lantern - bars of shadow that rake
-	// across the floor and walls as you walk - simply absent. A hooded lamp
-	// whose hood blocks nothing is a glowing ball.
-	//
-	// Only the three parts that should block light: the two cage rails, and
-	// the top cap. The cap matters as much as the rails, because it is what
-	// stops the lantern lighting the ceiling, and a store whose ceiling is
-	// lit from below by a hand lamp is the "bright as all hell" read in
-	// miniature.
-	//
-	// Deliberately NOT the base: a solid disc immediately under the flame
-	// would put a hard black circle at the keeper's feet. And deliberately
-	// not the glass, which is the thing the light comes out of.
-	for (UStaticMeshComponent* Blocker : {LanternCageLeft.Get(), LanternCageRight.Get(), LanternTop.Get(),
-			RemoteLanternCageLeft.Get(), RemoteLanternCageRight.Get(), RemoteLanternTop.Get()})
+	// The profile, once. Both lamps are built from the same table in the same
+	// order, so one array of scales indexes either set - and deriving it from
+	// the table rather than restating it is what stops a sixth glass segment
+	// being added with no brightness of its own.
+	for (const FLanternPart& Part : Parts)
 	{
-		if (Blocker != nullptr)
+		if (Part.EmissiveScale > 0.f)
 		{
-			Blocker->SetCastShadow(true);
-			// The parts sit centimetres from the source, where a whole-scene
-			// shadow map has no resolution to spare. An inset shadow is the
-			// one built for geometry this close to a light.
-			Blocker->bCastInsetShadow = true;
+			LanternGlassScales.Add(Part.EmissiveScale);
 		}
 	}
 
@@ -581,37 +676,43 @@ void ALLKCharacter::BeginPlay()
 			LanternCoreGlowBaseCd = LanternCoreGlow->Intensity;
 		}
 
-		// The glass gets its own instance so the sputter can reach it. Read
-		// the authored value back off the material rather than declaring a
-		// base here: a literal would be a second copy of a number that lives
-		// in `MI_LLK_LanternCore_Working`, and it would start disagreeing the
-		// first time Chris turns that slider.
-		if (LanternGlass != nullptr)
+		// Each glass segment gets its own instance so the sputter can reach
+		// it. The authored value is read back off the material rather than
+		// declared here: a literal would be a second copy of a number that
+		// lives in `MI_LLK_LanternCore_Working`, and it would start
+		// disagreeing the first time Chris turns that slider.
+		for (int32 Set = 0; Set < 2; ++Set)
 		{
-			LanternGlassMaterial = LanternGlass->CreateAndSetMaterialInstanceDynamic(0);
-		}
-		if (RemoteLanternGlass != nullptr)
-		{
-			RemoteLanternGlassMaterial = RemoteLanternGlass->CreateAndSetMaterialInstanceDynamic(0);
-		}
-		if (LanternGlassMaterial != nullptr)
-		{
-			float Authored = 0.f;
-			if (LanternGlassMaterial->GetScalarParameterValue(TEXT("CoreEmissive"), Authored)
-				&& Authored > 0.f)
+			const TArray<TObjectPtr<UStaticMeshComponent>>& Pieces =
+				Set == 0 ? LanternGlass : RemoteLanternGlass;
+			TArray<TObjectPtr<UMaterialInstanceDynamic>>& Instances =
+				Set == 0 ? LanternGlassMaterials : RemoteLanternGlassMaterials;
+
+			Instances.Reset();
+			for (const TObjectPtr<UStaticMeshComponent>& Piece : Pieces)
 			{
-				LanternCoreEmissiveBase = Authored;
+				Instances.Add(Piece != nullptr
+					? Piece->CreateAndSetMaterialInstanceDynamic(0)
+					: nullptr);
 			}
-			else
-			{
-				// Said out loud rather than silently scaling zero, which
-				// would leave the glass dark for ever and look like the
-				// flicker had broken the lamp.
-				UE_LOG(LogLLK, Warning,
-					TEXT("Lantern glass exposes no usable CoreEmissive; the chamber will not "
-						 "flicker with the flame. Expected a scalar parameter on "
-						 "MI_LLK_LanternCore_Working."));
-			}
+		}
+
+		float Authored = 0.f;
+		if (LanternGlassMaterials.Num() > 0 && LanternGlassMaterials[0] != nullptr
+			&& LanternGlassMaterials[0]->GetScalarParameterValue(TEXT("CoreEmissive"), Authored)
+			&& Authored > 0.f)
+		{
+			LanternCoreEmissiveBase = Authored;
+		}
+		else
+		{
+			// Said out loud rather than silently scaling zero, which would
+			// leave the chamber dark for ever and look like the flicker had
+			// broken the lamp.
+			UE_LOG(LogLLK, Warning,
+				TEXT("Lantern glass exposes no usable CoreEmissive; the chamber will not "
+					 "flicker with the flame. Expected a scalar parameter on "
+					 "MI_LLK_LanternCore_Working."));
 		}
 
 		MatchCoreGlowToLantern();
@@ -712,24 +813,28 @@ void ALLKCharacter::OnLanternPossessionChanged(bool bHasLantern)
 	// on/off, and an unpossessed lantern cannot be on - the component
 	// refuses it at ApplyState - so there is no second place here that has
 	// to remember possession.
-	const TArray<UStaticMeshComponent*> Carried = {
-		LanternGlass, LanternTop, LanternBase,
-		LanternCageLeft, LanternCageRight, LanternHandle,
-		RemoteLanternGlass, RemoteLanternTop, RemoteLanternBase,
-		RemoteLanternCageLeft, RemoteLanternCageRight, RemoteLanternHandle
-	};
-
-	for (UStaticMeshComponent* Piece : Carried)
+	//
+	// One list, built where the parts are built. This used to name twelve
+	// components by hand, which is a second inventory of the lamp kept
+	// somewhere that cannot see the first: the day a part was added and not
+	// added here, it would stay visible in the hand of a boy who has not
+	// picked up a lantern yet, and nothing would say so.
+	for (const TArray<TObjectPtr<UStaticMeshComponent>>* Set : {&LanternParts, &RemoteLanternParts})
 	{
-		if (Piece != nullptr)
+		for (const TObjectPtr<UStaticMeshComponent>& Piece : *Set)
 		{
-			Piece->SetVisibility(bHasLantern);
+			if (Piece != nullptr)
+			{
+				Piece->SetVisibility(bHasLantern);
+			}
 		}
 	}
 
-	UE_LOG(LogLLK, Log, TEXT("Keeper %s the lantern."),
-		bHasLantern ? TEXT("is carrying") : TEXT("is not carrying"));
+	UE_LOG(LogLLK, Log, TEXT("Keeper %s the lantern (%d parts)."),
+		bHasLantern ? TEXT("is carrying") : TEXT("is not carrying"),
+		LanternParts.Num() + RemoteLanternParts.Num());
 }
+
 
 void ALLKCharacter::MatchCoreGlowToLantern()
 {
@@ -746,21 +851,36 @@ void ALLKCharacter::MatchCoreGlowToLantern()
 
 	// **And the glass, which is the part the player is looking at.** The
 	// chamber used to hold one brightness while the beam it supposedly
-	// produced flickered around it. Driving its one authored scalar with the
-	// same number means the lamp, the fill and the beam all dip together,
-	// which is what makes the dip read as a flame guttering rather than as
-	// the light being switched.
-	for (UMaterialInstanceDynamic* Glass : {LanternGlassMaterial.Get(), RemoteLanternGlassMaterial.Get()})
+	// produced flickered around it. Driving it with the same number means the
+	// lamp, the fill and the beam all dip together, which is what makes the
+	// dip read as a flame guttering rather than as the light being switched.
+	//
+	// Each segment keeps its own place in the gradient while it does, so the
+	// flame dims rather than flattening.
+	for (int32 Set = 0; Set < 2; ++Set)
 	{
-		if (Glass != nullptr)
+		const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Instances =
+			Set == 0 ? LanternGlassMaterials : RemoteLanternGlassMaterials;
+
+		for (int32 Index = 0; Index < Instances.Num(); ++Index)
 		{
+			UMaterialInstanceDynamic* Glass = Instances[Index];
+			if (Glass == nullptr)
+			{
+				continue;
+			}
+
 			// `CoreEmissive` is the only parameter this material exposes -
-			// probed, not assumed. A colour parameter is not set here because
-			// there is not one to set, and a line that writes a parameter
-			// that does not exist is the quietest way to look fixed.
-			Glass->SetScalarParameterValue(TEXT("CoreEmissive"), LanternCoreEmissiveBase * Sputter);
+			// probed, not assumed. A line that writes a parameter that does
+			// not exist is the quietest way to look fixed.
+			const float Scale = LanternGlassScales.IsValidIndex(Index)
+				? LanternGlassScales[Index]
+				: 1.f;
+			Glass->SetScalarParameterValue(
+				TEXT("CoreEmissive"), LanternCoreEmissiveBase * Scale * Sputter);
 		}
 	}
+
 	for (UPointLightComponent* Core : {LanternCoreGlow.Get(), RemoteLanternCoreGlow.Get()})
 	{
 		if (Core == nullptr || !Core->IsVisible())
