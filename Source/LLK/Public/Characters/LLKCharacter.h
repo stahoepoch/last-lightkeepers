@@ -33,6 +33,7 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class ULLKClimbComponent;
+class UMaterialInstanceDynamic;
 class ULLKLanternComponent;
 class ULLKLanternLightComponent;
 class ULLKInteractorComponent;
@@ -514,6 +515,48 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
 	TObjectPtr<USceneComponent> RemoteLanternAnchor;
 
+	/**
+	 * The node the whole carried lamp swings on. Cosmetic, and only cosmetic.
+	 *
+	 * **Added 2026-12-01 because the bulb used to swing without the lamp.**
+	 * `ULLKLanternLightComponent` applies its sway to itself, and every mesh
+	 * part hung off `LanternAnchor` instead - so walking slid the light out
+	 * of its own glass chamber while the glass stayed nailed to the screen.
+	 * Glass, cage, handle, core glow and the spot now all parent here, and
+	 * the light component is told to write its offset to this node, so the
+	 * instrument moves as one object.
+	 *
+	 * `LanternAnchor` above remains the only thing gameplay reads, which is
+	 * now enforced by name rather than by attachment order: the light is
+	 * handed that anchor through `SetGameplayAnchor`.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<USceneComponent> LanternSway;
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<USceneComponent> RemoteLanternSway;
+
+	/**
+	 * The walk bob. One node per writer, which is why there are two of them.
+	 *
+	 * The step cycle used to be written onto each mesh part's own relative
+	 * location, six `SetRelativeLocation` calls a frame, and the light was
+	 * not one of the six - so the lamp bobbed as the keeper walked and its
+	 * light held perfectly still. Now the bob moves this node and everything
+	 * below it, light included, so the pool on the floor rises and falls with
+	 * the step.
+	 *
+	 * It is a separate node from `LanternSway` because the feel filter owns
+	 * that one. Two writers adding offsets to the same relative location
+	 * overwrite each other every frame, and the loser is whichever ticked
+	 * first - a bug that would present as an intermittently dead bob.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<USceneComponent> LanternBob;
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<USceneComponent> RemoteLanternBob;
+
 	/** Temporary glass chamber of the carried lantern. Replaced by authored art later. */
 	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
 	TObjectPtr<UStaticMeshComponent> LanternGlass;
@@ -582,10 +625,30 @@ protected:
 	 * The core glow's authored brightness, captured so the sputter can scale
 	 * it with the spot and the two read as one bulb. Cosmetic.
 	 */
-	float LanternCoreGlowBaseCd = 15.f;
+	float LanternCoreGlowBaseCd = 40.f;
 
 	/** Copies the spot's warm colour and this frame's sputter onto both core glows. */
 	void MatchCoreGlowToLantern();
+
+	/**
+	 * The glass chamber's own emissive, so the lamp dims when its light does.
+	 *
+	 * **The flicker used to stop at the glass.** `MatchCoreGlowToLantern`
+	 * scaled the spot and the fill light with the sputter and the chamber the
+	 * light supposedly comes from held a constant brightness through all of
+	 * it - a bulb that does not dim while its own beam does, which reads as a
+	 * texture rather than as a flame. `MI_LLK_LanternCore_Working` exposes one
+	 * scalar, `CoreEmissive`; these are the dynamic instances that let it be
+	 * driven per frame. Cosmetic: nothing reads them back.
+	 */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LanternGlassMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> RemoteLanternGlassMaterial;
+
+	/** The authored `CoreEmissive` the sputter scales. Read from the instance at BeginPlay. */
+	float LanternCoreEmissiveBase = 1.f;
 
 	// ---- crouch camera (2026-11-28) ---------------------------------------
 	//

@@ -680,3 +680,80 @@ rendered as nothing while every log line said the lantern was on.
 
 The apertures are **seeds, not locks** (row 55; lanes currently Claude's by
 Chris's standing override). Nobody has walked any of it.
+
+## 100. The store was dark all along; the camera was printing it bright, and the lantern had no body
+
+Chris, 2026-12-01: *"The light and everything with the lantern. Even how it
+looks, it's overhaul time."*
+
+**The store was never bright.** `Tools/audit_boswells_dark_and_air.py` counted
+what is actually emitting on the opening route: 133 emergency fittings between
+1.31 and 3.00 candelas, **244 cd in total**, all 122 mains fittings hidden, and
+after the circuit pass not one stray interior light left — the only untagged
+lights still burning are eight car-park lamps and a wall pack, outside the
+building. There was nothing left to turn off.
+
+What was printing it bright was the pin. `BSW_EXPOSURE_LOCK` sat at legacy
+luminance 1.0 — EV100 3 — and because the keeper's band is floored at the pin,
+EV100 3 was the **brightest the image could ever render**. The light lab had
+measured EV100 5 (legacy 4.0) as this project's optimum, and
+`Tools/lock_boswells_exposure.py` rejected it in its own header on the grounds
+that it "made this much larger sales floor nearly black".
+
+**That rejection was correct then and is wrong now, and the reason is the
+whole of this pass.** A near-black store is unplayable when the carried light
+is a 36-degree torch pointing wherever the camera looks, so the camera had to
+light the room instead. Fix the lantern and the dark can be dark. The pin is
+back at the measured 4.0.
+
+**Three things were never set at all**, which is why twenty rounds of tuning
+numbers could not reach them:
+
+| Not set | What it cost |
+| --- | --- |
+| `enable_volumetric_fog` on `BSW_EXT_FOG`, and `VolumetricScatteringIntensity` on any light in the project | No light in this game had a body. You saw the disc the lantern lit and never the lantern's light, and the dark read as a black wall two metres off rather than as depth |
+| `lower_hemisphere_is_black` on the sky light, whose lower hemisphere colour was authored black and ignored | A captured sky light bouncing up off the sales floor of a sealed building |
+| `CastShadow` on any part of the carried lamp | A caged lantern that threw no cage. A hood that blocks nothing is a glowing ball, and the top cap is what stops a hand lamp lighting the ceiling |
+
+**And the lamp and its light were two objects.** The sway was written to the
+light component while the glass, cage, handle and fill hung off the keeper's
+anchor, so walking slid the flame out of its own chamber; the step cycle was
+written onto six mesh parts and the light was not one of them, so the lamp
+bobbed and its light held still. Both now move one node each —
+`LanternSway` for the feel filter, `LanternBob` for the step — and everything
+visible hangs below them.
+
+That put moving nodes between the keeper and the light, which made
+`GetGameplayLightLocation`'s old definition of honest — *my attach parent* —
+into a cosmetic one. **A gameplay light position that drifts with a walk cycle
+renders perfectly and logs nothing**, and it would have wobbled relic
+legibility, storm accrual and the Warden's convergence point by a few
+centimetres every step. The anchor is now handed in by name
+(`SetGameplayAnchor`), and `tests/light-authority.test.mjs` counts that it is
+posed once and never moved again.
+
+**Numbers that moved, and why each one had to.**
+
+| | Was | Now | Because |
+| --- | --- | --- | --- |
+| Exposure pin | 1.0 (EV100 3) | 4.0 (EV100 5) | the lab's measurement, reachable now the lantern works |
+| Lantern intensity | 25 cd | 150 cd | two stops of exposure. At 25 the keeper's own feet were black |
+| Core fill | 15 cd | 40 cd | kept at a quarter of the beam |
+| Lantern volumetric scattering | unset | 6.0 | at 1 the air was invisible, at 12 it hazed its own pool |
+| Volumetric extinction scale | 1.0 | 8.0 | a store is tens of metres, not the kilometres height fog is tuned for |
+| Lamp mesh lighting channel | 0 | 1 (nothing) | at 5 cm a 15 cd source puts 6,000 lux on the cage. The first still showed a blown white bar where a lantern should be. Unlit, it is a dark cage read against its own emissive chamber, which is what a lantern looks like |
+
+**Reach, cone and detectability are untouched**, so no enemy balance moved
+with any of this.
+
+Two guards caught their own obsolescence and had their expectations moved with
+dated notes rather than loosened: the lantern intensity band in
+`tests/balance.test.mjs` (20–40 → 80–400, both ends still real), and the sway
+assertion in `tests/light-authority.test.mjs`.
+
+`llk.Lantern.Grant [level]` is new and is why there are stills of this at all:
+the boy starts with no lantern and it starts off, so every screenshot this
+project had ever taken of Boswell's contained no carried light.
+
+**Nobody has walked it.** `llk.Exposure.Offset -1` brings a stop back live if
+two is too far. The pin, the fog scale and the intensity are seeds, not locks.

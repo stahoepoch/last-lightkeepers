@@ -72,7 +72,12 @@ bool FLLKLanternLightTest::RunTest(const FString& Parameters)
 	//    that quietly disagreed with `lantern.json`.
 	TestEqual(TEXT("the declared fallback radius matches lantern.json"), Fallback.RadiusStuds, 30.f);
 	TestEqual(TEXT("the declared fallback cone matches lantern.json"), Fallback.ConeAngleDegrees, 110.f);
-	TestEqual(TEXT("the declared fallback intensity matches lantern.json"), Fallback.Intensity, 25.f);
+	// 25 -> 150 on 2026-12-01 with the exposure pin, not with the lantern.
+	// See `_intensityRaisedNote` in data/lantern.json: the camera moved two
+	// stops down to the light lab's measured optimum and 25 cd stopped
+	// putting any pool on the floor. This assertion is the pairing itself -
+	// the declared fallback and the JSON have to say the same number.
+	TestEqual(TEXT("the declared fallback intensity matches lantern.json"), Fallback.Intensity, 150.f);
 	TestTrue(TEXT("the declared fallback casts shadows, as lantern.json does"), Fallback.bCastsShadows);
 	TestEqual(TEXT("the declared fallback colour is warm, as lantern.json is"), Fallback.WarmColor.R, 1.f);
 	TestTrue(TEXT("and warm means r > g > b"),
@@ -126,7 +131,7 @@ bool FLLKLanternLightTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the inner cone is an eighth of the outer, so the pool has no rim"),
 		Light->InnerConeAngle / Light->OuterConeAngle, 0.12f, 0.001f);
 
-	TestEqual(TEXT("intensity reached the light"), Light->Intensity, 25.f);
+	TestEqual(TEXT("intensity reached the light"), Light->Intensity, 150.f);
 
 	// THE BUG OF 2026-10-29, now asserted. The unit is what makes the number
 	// mean anything: ULocalLightComponent defaults to Unitless with Intensity

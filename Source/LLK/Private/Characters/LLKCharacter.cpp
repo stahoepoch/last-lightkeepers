@@ -22,6 +22,7 @@
 #include "Lantern/LLKLanternFeel.h"
 #include "Lantern/LLKLanternComponent.h"
 #include "Lantern/LLKLanternLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Characters/LLKClimbComponent.h"
 #include "Enemies/LLKHearing.h"
 #include "Characters/LLKVitalsComponent.h"
@@ -70,6 +71,63 @@ namespace
 		TEXT("PostProcessVolume values decide (measurement and screenshots). ")
 		TEXT("0 = bounded, slow auto-exposure for play."),
 		ECVF_Default);
+
+	/**
+	 * Put a lit lantern in every keeper's hand, for looking at it.
+	 *
+	 * **Added 2026-12-01 because the lantern could not be photographed.** The
+	 * boy starts with no lantern and it starts switched off, which is correct
+	 * and is also why every still this project has ever rendered of Boswell's
+	 * shows the store with no carried light in it. Chris is remote and a
+	 * rendered frame is how either of us sees this game, so a lantern pass
+	 * that cannot be put in a frame is a lantern pass nobody can check.
+	 *
+	 * `llk.Lantern.Grant [level]`, where level is an authored index -
+	 * 0 Hooded, 1 Working, 2 Open. Server-side only, which is where
+	 * possession and on/off are decided; on a client it does nothing and says
+	 * so rather than appearing to work.
+	 */
+	FAutoConsoleCommandWithWorldAndArgs GLLKLanternGrant(
+		TEXT("llk.Lantern.Grant"),
+		TEXT("Grants and lights every keeper's lantern. Optional argument: authored "
+			 "level index (0 Hooded, 1 Working, 2 Open). Cheat; for stills and walks."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(
+			[](const TArray<FString>& Args, UWorld* World)
+			{
+				if (World == nullptr)
+				{
+					return;
+				}
+
+				int32 Granted = 0;
+				for (TActorIterator<ALLKCharacter> It(World); It; ++It)
+				{
+					ULLKLanternComponent* Lantern = It->GetLantern();
+					if (Lantern == nullptr || !It->HasAuthority())
+					{
+						continue;
+					}
+
+					Lantern->GrantLantern();
+					if (Args.Num() > 0)
+					{
+						Lantern->SetLevelIndex(FCString::Atoi(*Args[0]));
+					}
+					Lantern->SetLanternOn(true);
+					++Granted;
+				}
+
+				// Said out loud either way. A cheat that silently does nothing
+				// on a client is how a dark screenshot gets read as a dark
+				// lantern.
+				UE_LOG(LogLLK, Warning,
+					TEXT("llk.Lantern.Grant lit %d keeper lantern(s)%s."),
+					Granted,
+					Granted == 0
+						? TEXT(" - no keeper with authority found, so nothing changed")
+						: TEXT(""));
+			}),
+		ECVF_Cheat);
 }
 
 ALLKCharacter::ALLKCharacter()
@@ -141,6 +199,28 @@ ALLKCharacter::ALLKCharacter()
 	RemoteLanternAnchor->SetRelativeLocation(FVector(6.f, 0.f, -12.f));
 	RemoteLanternAnchor->SetRelativeRotation(FRotator(0.f, 90.f, 0.f));
 
+	// **The lamp swings here, and nothing above it moves.** 2026-12-01.
+	//
+	// One node between the honest anchor and everything you can see. The
+	// light component writes its sway offset to this; the glass, cage, handle,
+	// base and core glow are its children; so the bulb can no longer drift
+	// out of the chamber it is supposed to be burning inside. See
+	// `LanternSway` in the header for why that was the worst-looking thing
+	// about the old lantern.
+	LanternSway = CreateDefaultSubobject<USceneComponent>(TEXT("LanternSway"));
+	LanternSway->SetupAttachment(LanternAnchor);
+
+	RemoteLanternSway = CreateDefaultSubobject<USceneComponent>(TEXT("RemoteLanternSway"));
+	RemoteLanternSway->SetupAttachment(RemoteLanternAnchor);
+
+	// The step cycle, below the sway so the two filters cannot overwrite each
+	// other. See `LanternBob` in the header.
+	LanternBob = CreateDefaultSubobject<USceneComponent>(TEXT("LanternBob"));
+	LanternBob->SetupAttachment(LanternSway);
+
+	RemoteLanternBob = CreateDefaultSubobject<USceneComponent>(TEXT("RemoteLanternBob"));
+	RemoteLanternBob->SetupAttachment(RemoteLanternSway);
+
 	Climb = CreateDefaultSubobject<ULLKClimbComponent>(TEXT("Climb"));
 
 	Lantern = CreateDefaultSubobject<ULLKLanternComponent>(TEXT("Lantern"));
@@ -151,7 +231,21 @@ ALLKCharacter::ALLKCharacter()
 	// cone is not perfectly centred on the crosshair, which reads as a held
 	// object rather than as a headlamp.
 	LanternLight = CreateDefaultSubobject<ULLKLanternLightComponent>(TEXT("LanternLight"));
-	LanternLight->SetupAttachment(LanternAnchor);
+	LanternLight->SetupAttachment(LanternBob);
+
+	// Which node is cosmetic and which is honest, said out loud rather than
+	// left to attachment order. `LanternSway` is what the feel filter moves;
+	// `LanternAnchor` is what the storm, the Sweeper and relic legibility
+	// read. With a moving node now in the chain, inferring the second from
+	// `GetAttachParent()` would have quietly made the sway a gameplay input.
+	LanternLight->SetGameplayAnchor(LanternAnchor);
+	LanternLight->SetCosmeticRoot(LanternSway);
+
+	// Inside the glass, not at the hand's origin. The chamber's centre is
+	// z-4 (see `BuildLanternSilhouette` below), and a flame that renders four
+	// centimetres above its own glass is the same mistake as a flame that
+	// swings out of it.
+	LanternLight->SetRelativeLocation(FVector(0.f, 0.f, -4.f));
 
 	// **A lantern hangs; it does not aim.** Chris, 2026-11-30: "the lantern is
 	// the problem, take it apart."
@@ -204,8 +298,27 @@ ALLKCharacter::ALLKCharacter()
 		Part->SetOnlyOwnerSee(bOnlyOwner);
 		Part->SetOwnerNoSee(!bOnlyOwner);
 		// The carried source must not cast a shadow through the player's own
-		// camera. The world light remains shadow-casting.
+		// camera. The world light remains shadow-casting. Overridden below
+		// for the three parts that are supposed to block light.
 		Part->SetCastShadow(false);
+
+		// **The lamp is a silhouette, not a lit object.** 2026-12-01.
+		//
+		// These parts sit four to eighteen centimetres from a light. Inverse
+		// square does not care that they are small: at five centimetres a
+		// 15 cd source puts six thousand lux on the cage, so the first still
+		// of the overhauled lantern showed a blown white bar and an orange
+		// block where a lantern should be - the brightest thing in a frame
+		// whose whole point was darkness.
+		//
+		// Moving them to a lighting channel no light in this game uses makes
+		// them receive nothing, which is both the fix and the correct look: a
+		// real lantern is a dark cage read against its own glowing chamber,
+		// and the chamber here is emissive, so it needs no light to be seen.
+		FLightingChannels Unlit;
+		Unlit.bChannel0 = false;
+		Unlit.bChannel1 = true;
+		Part->SetLightingChannels(Unlit.bChannel0, Unlit.bChannel1, Unlit.bChannel2);
 	};
 
 	LanternGlass = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LanternGlass_Temporary"));
@@ -241,16 +354,51 @@ ALLKCharacter::ALLKCharacter()
 		ConfigureLanternPart(Handle, Parent, FVector(0.f, 0.f, 14.f), FVector(0.05f, 0.02f, 0.016f), Cube.Object, bOnlyOwner);
 	};
 
-	BuildLanternSilhouette(LanternAnchor, LanternGlass, LanternTop, LanternBase,
+	// Under the sway node, so the instrument and its light are one object.
+	BuildLanternSilhouette(LanternBob, LanternGlass, LanternTop, LanternBase,
 		LanternCageLeft, LanternCageRight, LanternHandle, true);
-	BuildLanternSilhouette(RemoteLanternAnchor, RemoteLanternGlass, RemoteLanternTop, RemoteLanternBase,
+	BuildLanternSilhouette(RemoteLanternBob, RemoteLanternGlass, RemoteLanternTop, RemoteLanternBase,
 		RemoteLanternCageLeft, RemoteLanternCageRight, RemoteLanternHandle, false);
 
+	// **The cage has to throw the cage.** 2026-12-01.
+	//
+	// Every part of this assembly was built shadowless, which made the most
+	// recognisable thing about a caged lantern - bars of shadow that rake
+	// across the floor and walls as you walk - simply absent. A hooded lamp
+	// whose hood blocks nothing is a glowing ball.
+	//
+	// Only the three parts that should block light: the two cage rails, and
+	// the top cap. The cap matters as much as the rails, because it is what
+	// stops the lantern lighting the ceiling, and a store whose ceiling is
+	// lit from below by a hand lamp is the "bright as all hell" read in
+	// miniature.
+	//
+	// Deliberately NOT the base: a solid disc immediately under the flame
+	// would put a hard black circle at the keeper's feet. And deliberately
+	// not the glass, which is the thing the light comes out of.
+	for (UStaticMeshComponent* Blocker : {LanternCageLeft.Get(), LanternCageRight.Get(), LanternTop.Get(),
+			RemoteLanternCageLeft.Get(), RemoteLanternCageRight.Get(), RemoteLanternTop.Get()})
+	{
+		if (Blocker != nullptr)
+		{
+			Blocker->SetCastShadow(true);
+			// The parts sit centimetres from the source, where a whole-scene
+			// shadow map has no resolution to spare. An inset shadow is the
+			// one built for geometry this close to a light.
+			Blocker->bCastInsetShadow = true;
+		}
+	}
+
 	LanternCoreGlow = CreateDefaultSubobject<UPointLightComponent>(TEXT("LanternCoreGlow_Temporary"));
-	LanternCoreGlow->SetupAttachment(LanternAnchor);
+	LanternCoreGlow->SetupAttachment(LanternBob);
 	LanternCoreGlow->SetRelativeLocation(FVector(0.f, 0.f, -4.f));
 	LanternCoreGlow->IntensityUnits = ELightUnits::Candelas;
-	LanternCoreGlow->SetIntensity(15.f);
+	// A quarter of the spot, which is what it was before both moved: the
+	// lantern's own 25 cd became 150 with the exposure pin (see
+	// `_intensityRaisedNote` in data/lantern.json), so a fill left at 15
+	// would have gone from a sixth of the beam to a tenth and stopped
+	// reaching the floor the keeper is standing on.
+	LanternCoreGlow->SetIntensity(40.f);
 	LanternCoreGlow->SetAttenuationRadius(160.f);
 	// The spot's warm colour, not a separate orange. Until 2026-11-28 this
 	// was (1, 0.45, 0.08) against the spot's (1, 0.82, 0.56), so one lantern
@@ -261,10 +409,10 @@ ALLKCharacter::ALLKCharacter()
 	LanternCoreGlow->SetVisibility(false);
 
 	RemoteLanternCoreGlow = CreateDefaultSubobject<UPointLightComponent>(TEXT("RemoteLanternCoreGlow_Temporary"));
-	RemoteLanternCoreGlow->SetupAttachment(RemoteLanternAnchor);
+	RemoteLanternCoreGlow->SetupAttachment(RemoteLanternBob);
 	RemoteLanternCoreGlow->SetRelativeLocation(FVector(0.f, 0.f, -4.f));
 	RemoteLanternCoreGlow->IntensityUnits = ELightUnits::Candelas;
-	RemoteLanternCoreGlow->SetIntensity(15.f);
+	RemoteLanternCoreGlow->SetIntensity(40.f);
 	RemoteLanternCoreGlow->SetAttenuationRadius(160.f);
 	// The spot's warm colour, not a separate orange. Until 2026-11-28 this
 	// was (1, 0.45, 0.08) against the spot's (1, 0.82, 0.56), so one lantern
@@ -273,6 +421,18 @@ ALLKCharacter::ALLKCharacter()
 	RemoteLanternCoreGlow->SetLightColor(FLinearColor(1.f, 0.82f, 0.56f));
 	RemoteLanternCoreGlow->SetCastShadows(false);
 	RemoteLanternCoreGlow->SetVisibility(false);
+
+	// The near-field fill joins the lantern in the air. Lower than the spot's
+	// 2.0 on purpose: this light exists so the keeper's own hands and the
+	// first metre of floor are not pitch black, and a bright halo around a
+	// fill light would read as a second, closer lamp.
+	for (UPointLightComponent* Core : {LanternCoreGlow.Get(), RemoteLanternCoreGlow.Get()})
+	{
+		if (Core != nullptr)
+		{
+			Core->VolumetricScatteringIntensity = 1.f;
+		}
+	}
 
 	Interactor = CreateDefaultSubobject<ULLKInteractorComponent>(TEXT("Interactor"));
 	Vitals = CreateDefaultSubobject<ULLKVitalsComponent>(TEXT("Vitals"));
@@ -350,20 +510,24 @@ void ALLKCharacter::Tick(float DeltaSeconds)
 	const float Side = FMath::Sin(LanternPresentationSeconds * 7.f) * 1.2f * Amount;
 	const float Lift = FMath::Abs(FMath::Cos(LanternPresentationSeconds * 7.f)) * 1.6f * Amount;
 
-	auto SetPresentationLocation = [Side, Lift](UStaticMeshComponent* Part, const FVector& Rest)
+	// **One node, not six parts.** Until 2026-12-01 this wrote the step cycle
+	// onto each mesh component's own relative location - and restated all six
+	// rest poses here while doing it, a second copy of the layout authored in
+	// the constructor that would have drifted the moment either moved. Worse,
+	// the light was not in the list, so the lamp bobbed and its light did not.
+	//
+	// Moving the bob node moves the glass, the cage, the handle, the fill and
+	// the beam together, so the pool on the floor rises and falls with the
+	// keeper's step. The parts keep the single authored pose they were built
+	// with.
+	//
+	// A small roll with the bob, because a hanging lamp rocks as well as
+	// lifts, and a lantern that only translates reads as a prop on a rail.
+	if (LanternBob != nullptr)
 	{
-		if (Part != nullptr)
-		{
-			Part->SetRelativeLocation(Rest + FVector(0.f, Side, Lift));
-		}
-	};
-
-	SetPresentationLocation(LanternGlass, FVector(0.f, 0.f, -4.f));
-	SetPresentationLocation(LanternTop, FVector(0.f, 0.f, 4.f));
-	SetPresentationLocation(LanternBase, FVector(0.f, 0.f, -12.f));
-	SetPresentationLocation(LanternCageLeft, FVector(0.f, -7.f, -4.f));
-	SetPresentationLocation(LanternCageRight, FVector(0.f, 7.f, -4.f));
-	SetPresentationLocation(LanternHandle, FVector(0.f, 0.f, 14.f));
+		LanternBob->SetRelativeLocation(FVector(0.f, Side, Lift));
+		LanternBob->SetRelativeRotation(FRotator(0.f, 0.f, Side * 2.5f));
+	}
 }
 
 void ALLKCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -416,6 +580,40 @@ void ALLKCharacter::BeginPlay()
 		{
 			LanternCoreGlowBaseCd = LanternCoreGlow->Intensity;
 		}
+
+		// The glass gets its own instance so the sputter can reach it. Read
+		// the authored value back off the material rather than declaring a
+		// base here: a literal would be a second copy of a number that lives
+		// in `MI_LLK_LanternCore_Working`, and it would start disagreeing the
+		// first time Chris turns that slider.
+		if (LanternGlass != nullptr)
+		{
+			LanternGlassMaterial = LanternGlass->CreateAndSetMaterialInstanceDynamic(0);
+		}
+		if (RemoteLanternGlass != nullptr)
+		{
+			RemoteLanternGlassMaterial = RemoteLanternGlass->CreateAndSetMaterialInstanceDynamic(0);
+		}
+		if (LanternGlassMaterial != nullptr)
+		{
+			float Authored = 0.f;
+			if (LanternGlassMaterial->GetScalarParameterValue(TEXT("CoreEmissive"), Authored)
+				&& Authored > 0.f)
+			{
+				LanternCoreEmissiveBase = Authored;
+			}
+			else
+			{
+				// Said out loud rather than silently scaling zero, which
+				// would leave the glass dark for ever and look like the
+				// flicker had broken the lamp.
+				UE_LOG(LogLLK, Warning,
+					TEXT("Lantern glass exposes no usable CoreEmissive; the chamber will not "
+						 "flicker with the flame. Expected a scalar parameter on "
+						 "MI_LLK_LanternCore_Working."));
+			}
+		}
+
 		MatchCoreGlowToLantern();
 	}
 
@@ -543,7 +741,26 @@ void ALLKCharacter::MatchCoreGlowToLantern()
 	// One bulb: the spot's colour and the spot's flicker. Both cosmetic - the
 	// glows were never in the light field, and neither is the sputter.
 	const FLinearColor Warm = LanternLight->GetResolvedRules().WarmColor.ToLinearColor();
-	const float Glow = LanternCoreGlowBaseCd * LanternLight->GetCosmeticSputterScale();
+	const float Sputter = LanternLight->GetCosmeticSputterScale();
+	const float Glow = LanternCoreGlowBaseCd * Sputter;
+
+	// **And the glass, which is the part the player is looking at.** The
+	// chamber used to hold one brightness while the beam it supposedly
+	// produced flickered around it. Driving its one authored scalar with the
+	// same number means the lamp, the fill and the beam all dip together,
+	// which is what makes the dip read as a flame guttering rather than as
+	// the light being switched.
+	for (UMaterialInstanceDynamic* Glass : {LanternGlassMaterial.Get(), RemoteLanternGlassMaterial.Get()})
+	{
+		if (Glass != nullptr)
+		{
+			// `CoreEmissive` is the only parameter this material exposes -
+			// probed, not assumed. A colour parameter is not set here because
+			// there is not one to set, and a line that writes a parameter
+			// that does not exist is the quietest way to look fixed.
+			Glass->SetScalarParameterValue(TEXT("CoreEmissive"), LanternCoreEmissiveBase * Sputter);
+		}
+	}
 	for (UPointLightComponent* Core : {LanternCoreGlow.Get(), RemoteLanternCoreGlow.Get()})
 	{
 		if (Core == nullptr || !Core->IsVisible())

@@ -722,14 +722,33 @@ console.log("\nRung one, the departure generator");
       `lantern is the one human light in the building`,
   );
 
+  // **AMENDED 2026-12-01: 20-40 became 80-400, because the camera moved.**
+  // This band was measured in the walk lab while Boswell's camera was pinned
+  // at legacy luminance 1.0 or brighter - EV100 3 and down - where the room
+  // was amplified hard. The pin is now the light lab's measured EV100 5, two
+  // stops darker, and at that exposure the authored 25 cd put no readable
+  // pool on the floor at all: a still taken two metres from a tiled aisle
+  // showed the keeper's own feet in black.
+  //
+  // The band is NOT widened to accommodate a number. Both ends are still real
+  // and still say the same two things they always said. Below the floor, an
+  // intensity is indistinguishable from a lantern that never turned on -
+  // `ULocalLightComponent` defaults to Unitless with Intensity 5000, so a
+  // small candela value and a broken toggle look identical, which cost this
+  // project weeks once. Above the ceiling it is a flashlight: the lab's own
+  // 250-reads-as-a-flashlight finding was measured three stops brighter and
+  // scales to about 31 cd at today's pin, so 400 is already generous.
+  //
+  // What this check can never see is the pin itself, which lives in the map.
+  // If the exposure moves again this band has to move with it, and the way to
+  // know is a still, not this file.
   check(
     "the lantern is bright enough to actually see",
-    light.intensity >= 20 && light.intensity <= 40,
-    `${light.intensity} candelas. The enclosed walk-lab pass found 250 to be a flashlight and ` +
-      `25 to read as a carried electric lantern. The component ` +
-      `pins the unit to Candelas, but ULocalLightComponent's own default is Unitless with ` +
-      `Intensity 5000, so a small number here is indistinguishable from a lantern that never ` +
-      `turned on. Chris found it by eye, which is the expensive way.`,
+    light.intensity >= 80 && light.intensity <= 400,
+    `${light.intensity} candelas against a map pinned at EV100 5. Below about 80 the ` +
+      `pool stops reaching the floor the keeper is standing on, and a candela value too ` +
+      `small to see is indistinguishable from a lantern that never turned on. Above about ` +
+      `400 it is a flashlight again.`,
   );
 
   check(

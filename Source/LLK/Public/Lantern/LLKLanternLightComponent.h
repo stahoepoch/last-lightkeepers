@@ -167,6 +167,43 @@ public:
 	FVector GetCosmeticOffsetCm() const { return FeelState.OffsetCm; }
 
 	/**
+	 * The node the cosmetic sway is written to. The light itself when unset.
+	 *
+	 * **Added 2026-12-01, and it is a look fix, not a refactor.** Chris:
+	 * *"The light and everything with the lantern. Even how it looks, it's
+	 * overhaul time."*
+	 *
+	 * Until now the sway was applied to this component's own relative
+	 * location while the glass, cage, handle and core glow hung off the
+	 * keeper's anchor directly - so the BULB swung and the LAMP did not. The
+	 * flame drifted out of its own glass chamber every time the keeper
+	 * walked, which is the single most expensive-looking thing a carried
+	 * light can do: it tells the eye the light is not coming from the object
+	 * in frame.
+	 *
+	 * Point this at a node that parents both the light and the mesh, and the
+	 * whole instrument swings as one object. Gameplay is unaffected by
+	 * construction - see `SetGameplayAnchor`, which is why that method had to
+	 * exist before this one was safe.
+	 */
+	void SetCosmeticRoot(USceneComponent* InRoot);
+
+	/**
+	 * The stable node gameplay reads this light's position from.
+	 *
+	 * **This used to be implicit and that was a trap.**
+	 * `GetGameplayLightLocation` read `GetAttachParent()`, which was honest
+	 * only for as long as nobody put a moving node between the keeper and the
+	 * light. `SetCosmeticRoot` does exactly that, so the anchor is now named
+	 * rather than inferred: a cosmetic parent cannot be mistaken for the
+	 * gameplay one, because the gameplay one is the one that was handed in.
+	 *
+	 * Unset keeps the old attach-parent behaviour, so a lantern dropped on
+	 * the floor with no rig still answers sensibly.
+	 */
+	void SetGameplayAnchor(USceneComponent* InAnchor);
+
+	/**
 	 * How the cone is allowed to lag, sway and kick.
 	 *
 	 * Editor-tunable rather than data-driven: see `FLLKLanternFeelRules` for
@@ -280,6 +317,17 @@ protected:
 
 	UPROPERTY()
 	TWeakObjectPtr<ULLKLanternComponent> WatchedLantern;
+
+	/** Where the sway is written. This component when unset. See `SetCosmeticRoot`. */
+	UPROPERTY()
+	TWeakObjectPtr<USceneComponent> CosmeticRoot;
+
+	/** The honest position. Never written by anything cosmetic. See `SetGameplayAnchor`. */
+	UPROPERTY()
+	TWeakObjectPtr<USceneComponent> GameplayAnchor;
+
+	/** The node the sway actually moves: `CosmeticRoot` if set, else this. */
+	USceneComponent* SwayTarget() const;
 
 	/** The cosmetic filter's memory. Never read by gameplay. */
 	UPROPERTY(VisibleInstanceOnly, Category = "LLK|Feel")

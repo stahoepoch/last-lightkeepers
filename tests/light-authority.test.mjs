@@ -136,15 +136,30 @@ for (const file of ["Storm/LLKZonePressureSubsystem.cpp", "Loot/LLKRelicComponen
   );
 }
 
-// ---- 6. the component applies the sway to itself, not to the camera --
+// ---- 6. the sway moves the whole lamp, and never the camera ----------
+//
+// **AMENDED 2026-12-01.** This asserted `SetRelativeLocation(BaseRelative...)`
+// on the light component itself and `BaseRelativeLocation = GetRelativeLocation()`
+// beside it. Both were true and the result looked wrong: the sway moved the
+// BULB while the glass, cage, handle and fill light hung off the keeper's
+// anchor and stayed nailed to the screen, so walking slid the flame out of
+// its own chamber. Chris, on the lantern: *"Even how it looks, it's overhaul
+// time."*
+//
+// The sway now moves a node that parents the light and the mesh together, so
+// the assertion moves with it. The guarantee being protected is unchanged and
+// is the one below: whatever this writes, it is not the camera and it is not
+// the gameplay anchor.
 check(
-  "the sway is written to the light's own relative location",
-  lightImpl.includes("SetRelativeLocation(BaseRelativeLocation + FeelState.OffsetCm)"),
+  "the sway is written to the node that carries the whole lamp",
+  lightImpl.includes("Target->SetRelativeLocation(BaseRelativeLocation + FeelState.OffsetCm)"),
+  "the mesh and the beam have to move together or the flame leaves its glass",
 );
 check(
-  "and the authored base is captured once rather than accumulated",
-  lightImpl.includes("BaseRelativeLocation = GetRelativeLocation();"),
-  "an offset added to its own result is a drift",
+  "and the authored base is captured from that same node, once",
+  lightImpl.includes("BaseRelativeLocation = Target->GetRelativeLocation();"),
+  "an offset added to its own result is a drift, and a base read off a " +
+    "different node than the one being written slides the lamp out of the hand",
 );
 check(
   "nothing in the light component writes to a camera",
@@ -333,6 +348,85 @@ check(
     "and the log line says which source won",
     /DECLARED FALLBACKS - no unbound pinned volume found/.test(policy),
     "otherwise a map with no pin silently runs on numbers nobody chose for it",
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The carried lamp and the honest position (2026-12-01)
+//
+// The look fix above was structural, and it put MOVING nodes between the
+// keeper and the light. That made `GetGameplayLightLocation`'s old definition
+// of honest - "my attach parent" - into a cosmetic one.
+//
+// **That is the failure this block exists for and it is silent.** A gameplay
+// light position that drifts with a walk cycle renders perfectly. Relic
+// legibility, storm accrual and the Warden's convergence point would all
+// wobble a few centimetres with every step and nothing would log a word. So
+// the anchor is now handed in by name, and these checks are that it stays
+// handed in and stays distinct from the node that moves.
+{
+  const character = read("Source", "LLK", "Private", "Characters", "LLKCharacter.cpp");
+  const honest = (lightImpl.match(/FVector ULLKLanternLightComponent::GetGameplayLightLocation\(\) const[\s\S]*?\n}/) || [""])[0];
+
+  check(
+    "the gameplay light position consults the NAMED anchor first",
+    /GameplayAnchor\.Get\(\)/.test(honest),
+    "with a sway node in the chain, GetAttachParent() is a cosmetic component",
+  );
+  check(
+    "the keeper hands the light both nodes explicitly",
+    /SetGameplayAnchor\(LanternAnchor\)/.test(character)
+      && /SetCosmeticRoot\(LanternSway\)/.test(character),
+    "which node is honest and which moves must be stated, not inferred from attachment order",
+  );
+  // The anchor is POSED once, in the constructor, and never written again.
+  // Counting rather than forbidding, because the authored pose is legitimate
+  // and a check that banned it outright would have to be deleted on the first
+  // day somebody moved the lantern in the hand - and a deleted check protects
+  // nothing. A second write is the bug: it would mean a per-frame or
+  // per-event term had reached the one transform the storm, the Sweeper and
+  // every relic read resolve through.
+  // The lookbehind matters: `RemoteLanternAnchor` is a different node, posed
+  // twice and purely presentational, and without it this counts three.
+  const anchorWrites = (character.match(/(?<![A-Za-z])LanternAnchor->Set(RelativeLocation|RelativeRotation|WorldLocation|RelativeTransform)/g) || []).length;
+  check(
+    "and the honest one is posed once and never moved again",
+    anchorWrites === 1,
+    `LanternAnchor is written ${anchorWrites} times; one authored pose is the ` +
+      "only legitimate count. Cosmetic motion belongs on LanternSway or LanternBob",
+  );
+  check(
+    "the step cycle moves one node, not six mesh parts",
+    /LanternBob->SetRelativeLocation/.test(character)
+      && !/SetPresentationLocation\(LanternGlass/.test(character),
+    "the light was not one of the six, so the lamp bobbed and its light held still",
+  );
+  check(
+    "the mesh and the beam share a parent",
+    /BuildLanternSilhouette\(LanternBob, LanternGlass/.test(character)
+      && /LanternLight->SetupAttachment\(LanternBob\)/.test(character),
+    "a lamp whose light does not travel with it reads as a projected texture",
+  );
+  // **A light with no body.** `VolumetricScatteringIntensity` was set nowhere
+  // in this project, so you saw the disc the lantern lit and never the
+  // lantern's light. It needs volumetric fog on the map to show, which
+  // `Tools/overhaul_boswells_dark_and_air.py` turns on.
+  check(
+    "the lantern is visible in the air, not only on the floor",
+    /VolumetricScatteringIntensity = /.test(lightImpl),
+    "a carried flame you cannot see between the glass and the floor is a flashlight texture",
+  );
+  check(
+    "and the cage blocks its own light",
+    /bCastInsetShadow = true/.test(character)
+      && /LanternCageLeft\.Get\(\), LanternCageRight\.Get\(\), LanternTop\.Get\(\)/.test(character),
+    "a hooded lamp whose hood blocks nothing is a glowing ball; the top cap is " +
+      "also what stops a hand lamp lighting the store's ceiling",
+  );
+  check(
+    "the glass dims when the flame does",
+    /SetScalarParameterValue\(TEXT\("CoreEmissive"\)/.test(character),
+    "a chamber that holds one brightness while its own beam flickers reads as a texture",
   );
 }
 

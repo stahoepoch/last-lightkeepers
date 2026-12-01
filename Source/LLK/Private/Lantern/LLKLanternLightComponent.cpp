@@ -55,6 +55,38 @@ ULLKLanternLightComponent::ULLKLanternLightComponent()
 	SourceRadius = 6.f;
 	SoftSourceRadius = 10.f;
 
+	// **The light has to be visible in the air, not just on the floor.**
+	// 2026-12-01.
+	//
+	// Until now nothing in this project set `VolumetricScatteringIntensity` on
+	// anything, so no light in the game had a body. You saw the lit disc the
+	// lantern made and never the lantern's light, which is precisely the
+	// difference between a carried flame and a flashlight texture projected on
+	// the ground. It is also why the dark read as a black wall two metres away
+	// instead of as depth: with no participating medium there is nothing
+	// between the keeper and the far end of the store to be dark.
+	//
+	// 6.0, not the default 1.0, and the number came from stills rather than
+	// from taste. At 1 and 2 the air was on and completely invisible: a
+	// department store is tens of metres across, not the kilometres an
+	// exponential height fog is tuned for, so almost nothing accumulates
+	// across a room at a storm's density. At 12 the lantern hazed its own
+	// pool and lifted the blacks it was supposed to be the only exception to.
+	//
+	// Only the lantern's own contribution is scaled, so this cannot brighten
+	// the room generally - it decides how much of this light you see hanging
+	// in the air around it, which is the whole difference between a carried
+	// flame and a projected disc.
+	//
+	// Needs volumetric fog on the map's height fog to show at all, which
+	// `Tools/overhaul_boswells_dark_and_air.py` turns on. Harmless without it.
+	VolumetricScatteringIntensity = 6.f;
+
+	// So the shelves carve the beam instead of the haze passing through them.
+	// A volumetric shaft that ignores geometry is a fog machine; one that is
+	// interrupted by a rack is a lantern behind a rack.
+	bCastVolumetricShadow = true;
+
 	// Inverse-square falloff is left ON deliberately, and this comment is
 	// here because turning it off is the obvious way to shape a pool and
 	// would re-break the worst bug this class ever had. `IntensityUnits =
@@ -69,15 +101,50 @@ ULLKLanternLightComponent::ULLKLanternLightComponent()
 	// place to compare against the JSON when either moves.
 	FallbackRules.RadiusStuds = 30.f;
 	FallbackRules.ConeAngleDegrees = 110.f;
-	FallbackRules.Intensity = 25.f;
+	FallbackRules.Intensity = 150.f;
 	FallbackRules.WarmColor.R = 1.f;
 	FallbackRules.WarmColor.G = 0.82f;
 	FallbackRules.WarmColor.B = 0.56f;
 	FallbackRules.bCastsShadows = true;
 }
 
+USceneComponent* ULLKLanternLightComponent::SwayTarget() const
+{
+	if (USceneComponent* Root = CosmeticRoot.Get())
+	{
+		return Root;
+	}
+	return const_cast<ULLKLanternLightComponent*>(this);
+}
+
+void ULLKLanternLightComponent::SetCosmeticRoot(USceneComponent* InRoot)
+{
+	CosmeticRoot = InRoot;
+	// Re-capture, because the base pose being remembered is the whole reason
+	// the sway does not accumulate into a drift. Setting a root after
+	// BeginPlay without this would start the new target from the old target's
+	// zero and slide the lantern out of the keeper's hand over a minute.
+	if (const USceneComponent* Target = SwayTarget())
+	{
+		BaseRelativeLocation = Target->GetRelativeLocation();
+	}
+}
+
+void ULLKLanternLightComponent::SetGameplayAnchor(USceneComponent* InAnchor)
+{
+	GameplayAnchor = InAnchor;
+}
+
 FVector ULLKLanternLightComponent::GetGameplayLightLocation() const
 {
+	// Named, not inferred. With a cosmetic sway node now sitting between the
+	// keeper and this component, "my attach parent" is no longer a safe
+	// definition of "where I honestly am" - see `SetGameplayAnchor`.
+	if (const USceneComponent* Named = GameplayAnchor.Get())
+	{
+		return Named->GetComponentLocation();
+	}
+
 	if (const USceneComponent* Anchor = GetAttachParent())
 	{
 		// The parent is the keeper's stable hand-space anchor. Feel writes this
@@ -188,9 +255,14 @@ void ULLKLanternLightComponent::TickFeel(float DeltaSeconds)
 
 	FeelState = LLKLanternFeel::AdvanceFeel(FeelState, Input, FeelRules);
 
-	// Applied to the component's own relative transform, which is cosmetic by
-	// construction: GetGameplayLightLocation does not read it.
-	SetRelativeLocation(BaseRelativeLocation + FeelState.OffsetCm);
+	// Applied to the cosmetic root's relative transform - the whole lamp, mesh
+	// and bulb together - or to this component when no root was handed in.
+	// Cosmetic by construction either way: `GetGameplayLightLocation` reads
+	// the named gameplay anchor, which is above both.
+	if (USceneComponent* Target = SwayTarget())
+	{
+		Target->SetRelativeLocation(BaseRelativeLocation + FeelState.OffsetCm);
+	}
 }
 
 void ULLKLanternLightComponent::TickComponent(
@@ -229,8 +301,13 @@ void ULLKLanternLightComponent::BeginPlay()
 	Super::BeginPlay();
 
 	// Captured once, because the sway writes the relative location every frame
-	// and an offset added to its own result is a drift.
-	BaseRelativeLocation = GetRelativeLocation();
+	// and an offset added to its own result is a drift. From whichever node
+	// the sway will actually move, so a cosmetic root set in a constructor is
+	// measured from its own authored pose rather than this component's.
+	if (const USceneComponent* Target = SwayTarget())
+	{
+		BaseRelativeLocation = Target->GetRelativeLocation();
+	}
 	ResolveAndApplyLight();
 }
 
