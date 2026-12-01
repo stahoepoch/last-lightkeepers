@@ -722,6 +722,45 @@ protected:
 	 */
 	void MoveFlame(float SputterScaleThisFrame, float Depth);
 
+	/**
+	 * Three futuristic housings, built beside the current lamp so one can be
+	 * chosen by looking at it. `llk.Lantern.Form 1|2|3`; 0 is the lamp.
+	 *
+	 * **Temporary, and deliberately additive.** `docs/THE-LANTERN.md`
+	 * specifies a sealed-cell inspection lantern and the assembly above it is
+	 * a hurricane oil lamp, which is wrong by fiction - but deleting the only
+	 * lamp that currently works, before knowing what replaces it, would leave
+	 * the keeper holding nothing. Two of these three get deleted the moment
+	 * Chris picks one; the winner replaces the lamp.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<TObjectPtr<UStaticMeshComponent>> LanternMockParts;
+
+	/** Which housing each mock part belongs to, parallel to the array above. */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<int32> LanternMockForms;
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<TObjectPtr<UStaticMeshComponent>> LanternMockGlass;
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<float> LanternMockGlassScales;
+
+	/**
+	 * Shows the selected housing and hides the others.
+	 *
+	 * Possession is remembered rather than re-asked, because the form can
+	 * change on any frame and the answer to "is he carrying one" arrives on a
+	 * delegate that fires about twice a run.
+	 */
+	void ApplyLanternForm(bool bForce);
+
+	/** Whether the keeper is carrying a lantern at all. See `ApplyLanternForm`. */
+	bool bCarryingLantern = false;
+
+	/** The form last applied, so a per-frame check costs one integer compare. */
+	int32 AppliedLanternForm = -1;
+
 	// ---- crouch camera (2026-11-28) ---------------------------------------
 	//
 	// The camera is a child of the capsule, so a crouch used to carry the

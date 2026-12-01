@@ -73,6 +73,23 @@ namespace
 		ECVF_Default);
 
 	/**
+	 * Which housing the keeper is holding, for choosing one.
+	 *
+	 * 0 is the hurricane lamp of rows 101-103, which `docs/THE-LANTERN.md`
+	 * says the device is not. 1 is the lens head, 2 the louvred slab, 3 the
+	 * caged core - three answers to the same question, which is how a sealed
+	 * cell makes its four verbs legible in a hand. A cheat, and temporary:
+	 * two of these get deleted the moment Chris picks one.
+	 */
+	TAutoConsoleVariable<int32> CVarLLKLanternForm(
+		TEXT("llk.Lantern.Form"),
+		0,
+		TEXT("Which lantern housing to show: 0 the current lamp, 1 lens head, ")
+		TEXT("2 louvred slab, 3 caged core. For choosing one; two of the three ")
+		TEXT("are going to be deleted."),
+		ECVF_Cheat);
+
+	/**
 	 * Hold the flame at one moment of its life, so a still can show a moving
 	 * thing.
 	 *
@@ -638,6 +655,202 @@ ALLKCharacter::ALLKCharacter()
 		}
 	}
 
+	// ---------------------------------------------------------------------
+	// **Three futuristic housings, built beside the current lamp rather than
+	// over it.** Chris, 2026-12-01: *"i think we are being super literal with
+	// it being a lamp. its futuristic so it needs to be futuristic, and
+	// logical/functional."* Then: *"make me a pic of each one."*
+	//
+	// `docs/THE-LANTERN.md` already specifies the device and I had not read
+	// it: a standardized Lightkeeper inspection lantern with a **sealed power
+	// cell**, serviced at Lanternhold, whose core stays powered and audibly
+	// humming behind a shutter that only closes visible spill. There is no
+	// wick in that object. The hurricane lamp above it is wrong by fiction,
+	// and it stays intact until Chris picks what replaces it - a mockup is
+	// not a reason to delete the only lamp that currently works.
+	//
+	// Each of these has to make four verbs legible in the hand, which is what
+	// the doc's control table asks of the housing and what decides the shape:
+	// master power with a committed warm-up, a shutter that kills spill but
+	// not the core, a three-state hood (Hooded 80 / Working 130 / Open 170),
+	// and *Present* - a focused inspection beam a service port recognises.
+	// All three are drawn here in **Working**, the middle state.
+	//
+	// Switch with `llk.Lantern.Form 1|2|3`; 0 is the lamp above.
+	struct FLanternMockPart
+	{
+		/** 1 Lens head, 2 Louvred slab, 3 Caged core. */
+		int32 Form;
+		const TCHAR* Name;
+		ELanternShape Shape;
+		FVector CentreCm;
+		FVector SizeCm;
+		/** Full rotation, not just roll: the louvres need a pitch and the iris a yaw. */
+		FRotator Rotation;
+		bool bBlocksLight;
+		/** Non-zero is emitter, scaled off the material's authored CoreEmissive. */
+		float EmissiveScale;
+	};
+
+	static const FLanternMockPart MockParts[] = {
+		// ---- 1. The lens head ------------------------------------------
+		//
+		// A machined barrel: sealed cell in the body, emitter behind a thick
+		// amber lens at the HEAD, which is at the bottom because the light
+		// goes down. The bladed collar around the lens is the hood - its
+		// three detents are Hooded, Working and Open - and the sprung sleeve
+		// above it is the shutter, drawn retracted. Two verbs, two separate
+		// mechanisms, which is what the doc means when it insists the verbs
+		// are non-redundant.
+		{1, TEXT("A_GripL"),   ELanternShape::Cube,     FVector(0.f, -3.2f, 12.6f), FVector(0.9f, 0.9f, 4.4f),  FRotator::ZeroRotator,        false, 0.f},
+		{1, TEXT("A_GripR"),   ELanternShape::Cube,     FVector(0.f,  3.2f, 12.6f), FVector(0.9f, 0.9f, 4.4f),  FRotator::ZeroRotator,        false, 0.f},
+		{1, TEXT("A_GripBar"), ELanternShape::Cube,     FVector(0.f,  0.0f, 15.0f), FVector(0.9f, 7.3f, 0.9f),  FRotator::ZeroRotator,        false, 0.f},
+		{1, TEXT("A_Cap"),     ELanternShape::Cylinder, FVector(0.f,  0.0f, 10.0f), FVector(6.2f, 6.2f, 1.6f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, TEXT("A_Cell"),    ELanternShape::Cylinder, FVector(0.f,  0.0f,  4.8f), FVector(7.2f, 7.2f, 9.0f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, TEXT("A_Band0"),   ELanternShape::Cylinder, FVector(0.f,  0.0f,  7.0f), FVector(7.9f, 7.9f, 0.9f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, TEXT("A_Band1"),   ELanternShape::Cylinder, FVector(0.f,  0.0f,  2.6f), FVector(7.9f, 7.9f, 0.9f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, TEXT("A_Neck"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -0.6f), FVector(5.6f, 5.6f, 1.8f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, TEXT("A_Sleeve"),  ELanternShape::Cylinder, FVector(0.f,  0.0f, -2.2f), FVector(11.2f, 11.2f, 2.4f), FRotator::ZeroRotator,       true,  0.f},
+		{1, TEXT("A_Head"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -3.9f), FVector(10.4f, 10.4f, 2.6f), FRotator::ZeroRotator,       true,  0.f},
+		// **The window band, and the finding that put it there.** 2026-12-01.
+		// The first still of this housing was a black stick: a sealed emitter
+		// aimed at the floor is invisible from the eye that carries it, so
+		// the keeper holds an unlit object over a lit pool. That is correct
+		// physics and a terrible instrument - you cannot tell at a glance
+		// whether your own lantern is on, and neither can anything that eats
+		// light. A real inspection lamp answers it the same way: the lens
+		// sits proud of its housing and the head carries a window band, so
+		// the source is legible from the side without aiming it at an eye.
+		{1, TEXT("A_Window"),  ELanternShape::Cylinder, FVector(0.f,  0.0f, -4.4f), FVector(10.6f, 10.6f, 1.9f), FRotator::ZeroRotator,       false, 0.55f},
+		{1, TEXT("A_Seam"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -3.1f), FVector(11.3f, 11.3f, 0.5f), FRotator::ZeroRotator,       false, 0.90f},
+		{1, TEXT("A_Lens"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -6.6f), FVector(9.2f, 9.2f, 1.6f),  FRotator::ZeroRotator,        false, 1.00f},
+		{1, TEXT("A_Pupil"),   ELanternShape::Cylinder, FVector(0.f,  0.0f, -7.0f), FVector(5.4f, 5.4f, 1.4f),  FRotator::ZeroRotator,        false, 2.20f},
+		// The iris, eight blades on a circle, each turned off its own radius
+		// so they read as overlapping rather than as a sunburst of spokes.
+		{1, TEXT("A_Iris0"), ELanternShape::Cube, FVector( 3.90f,  0.00f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f,  62.f, 0.f), true, 0.f},
+		{1, TEXT("A_Iris1"), ELanternShape::Cube, FVector( 2.76f,  2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 107.f, 0.f), true, 0.f},
+		{1, TEXT("A_Iris2"), ELanternShape::Cube, FVector( 0.00f,  3.90f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 152.f, 0.f), true, 0.f},
+		{1, TEXT("A_Iris3"), ELanternShape::Cube, FVector(-2.76f,  2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 197.f, 0.f), true, 0.f},
+		{1, TEXT("A_Iris4"), ELanternShape::Cube, FVector(-3.90f,  0.00f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 242.f, 0.f), true, 0.f},
+		{1, TEXT("A_Iris5"), ELanternShape::Cube, FVector(-2.76f, -2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 287.f, 0.f), true, 0.f},
+		{1, TEXT("A_Iris6"), ELanternShape::Cube, FVector( 0.00f, -3.90f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 332.f, 0.f), true, 0.f},
+		{1, TEXT("A_Iris7"), ELanternShape::Cube, FVector( 2.76f, -2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f,  17.f, 0.f), true, 0.f},
+
+		// ---- 2. The louvred slab ---------------------------------------
+		//
+		// Issued bulkhead kit: a wide amber panel behind a stack of rotating
+		// louvre fins. Fin angle is the hood; fins snapped shut is the
+		// shutter. The fins rake bars of shadow across the floor as the
+		// keeper walks, which is the one thing the hurricane lamp's cage did
+		// that was worth keeping - now for a functional reason instead of a
+		// decorative one. Its weakness is honest: one mechanism serving two
+		// verbs the doc wants kept distinct.
+		{2, TEXT("B_GripL"),   ELanternShape::Cube,     FVector(0.f, -3.0f, 13.0f), FVector(0.9f, 0.9f, 4.0f),  FRotator::ZeroRotator, false, 0.f},
+		{2, TEXT("B_GripR"),   ELanternShape::Cube,     FVector(0.f,  3.0f, 13.0f), FVector(0.9f, 0.9f, 4.0f),  FRotator::ZeroRotator, false, 0.f},
+		{2, TEXT("B_GripBar"), ELanternShape::Cube,     FVector(0.f,  0.0f, 15.2f), FVector(0.9f, 6.9f, 0.9f),  FRotator::ZeroRotator, false, 0.f},
+		{2, TEXT("B_Cell"),    ELanternShape::Cube,     FVector(0.f,  0.0f,  9.2f), FVector(6.4f, 4.6f, 3.4f),  FRotator::ZeroRotator, true,  0.f},
+		{2, TEXT("B_Body"),    ELanternShape::Cube,     FVector(0.f,  0.0f,  1.6f), FVector(10.4f, 5.4f, 11.2f), FRotator::ZeroRotator, true, 0.f},
+		{2, TEXT("B_CheekL"),  ELanternShape::Cube,     FVector(-4.9f, 0.0f, -5.6f), FVector(0.8f, 5.4f, 4.4f),  FRotator::ZeroRotator, true,  0.f},
+		{2, TEXT("B_CheekR"),  ELanternShape::Cube,     FVector( 4.9f, 0.0f, -5.6f), FVector(0.8f, 5.4f, 4.4f),  FRotator::ZeroRotator, true,  0.f},
+		// The same window band as the lens head, for the same reason: the
+		// first still of this slab was a black rectangle with one orange
+		// sliver leaking out of it, which is less legible than the oil lamp
+		// it is meant to replace. A seam of light around the housing is what
+		// says "this is lit" from any side.
+		{2, TEXT("B_Seam"),    ELanternShape::Cube,     FVector(0.f,  0.0f, -3.2f), FVector(10.6f, 5.6f, 0.6f), FRotator::ZeroRotator, false, 0.75f},
+		{2, TEXT("B_Window"),  ELanternShape::Cube,     FVector(0.f,  0.0f, -4.4f), FVector(10.2f, 5.2f, 1.8f), FRotator::ZeroRotator, false, 0.45f},
+		{2, TEXT("B_Panel"),   ELanternShape::Cube,     FVector(0.f,  0.0f, -5.4f), FVector(9.2f, 4.4f, 1.1f),  FRotator::ZeroRotator, false, 1.00f},
+		{2, TEXT("B_PanelHot"),ELanternShape::Cube,     FVector(0.f,  0.0f, -5.7f), FVector(6.8f, 2.8f, 0.9f),  FRotator::ZeroRotator, false, 2.10f},
+		// Five fins, pitched so they shade the panel from the side a keeper
+		// is NOT standing in. Working is a little under half closed.
+		{2, TEXT("B_Fin0"), ELanternShape::Cube, FVector(0.f, -1.80f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+		{2, TEXT("B_Fin1"), ELanternShape::Cube, FVector(0.f, -0.90f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+		{2, TEXT("B_Fin2"), ELanternShape::Cube, FVector(0.f,  0.00f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+		{2, TEXT("B_Fin3"), ELanternShape::Cube, FVector(0.f,  0.90f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+		{2, TEXT("B_Fin4"), ELanternShape::Cube, FVector(0.f,  1.80f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+
+		// ---- 3. The caged core -----------------------------------------
+		//
+		// `PREMISE.md`: *"a lantern is not only a thing that reveals you. It
+		// is a small sun, and you are feeding them."* Taken literally - a
+		// visible sphere of charged amber medium in a cradle behind a guard,
+		// under a shade that rotates around it. **How much of the sphere is
+		// uncovered IS the aperture**, so the keeper's detectability is
+		// legible on the object itself rather than on a HUD. The shutter
+		// spins the shade closed into a shell; the sphere is still lit inside
+		// it, and still audible.
+		{3, TEXT("C_Bail0"), ELanternShape::Cube, FVector(0.f, -5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  18.1f), false, 0.f},
+		{3, TEXT("C_Bail1"), ELanternShape::Cube, FVector(0.f, -3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  42.1f), false, 0.f},
+		{3, TEXT("C_Bail2"), ELanternShape::Cube, FVector(0.f, -2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  66.0f), false, 0.f},
+		{3, TEXT("C_Bail3"), ELanternShape::Cube, FVector(0.f,  0.000f, 15.5f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  90.0f), false, 0.f},
+		{3, TEXT("C_Bail4"), ELanternShape::Cube, FVector(0.f,  2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f, 114.0f), false, 0.f},
+		{3, TEXT("C_Bail5"), ELanternShape::Cube, FVector(0.f,  3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f, 137.9f), false, 0.f},
+		{3, TEXT("C_Bail6"), ELanternShape::Cube, FVector(0.f,  5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f, 161.9f), false, 0.f},
+		{3, TEXT("C_Cell"),     ELanternShape::Cylinder, FVector(0.f, 0.f,  9.4f), FVector(5.6f, 5.6f, 3.8f),  FRotator::ZeroRotator, true,  0.f},
+		{3, TEXT("C_Shade"),    ELanternShape::Cone,     FVector(0.f, 0.f,  4.8f), FVector(12.4f, 12.4f, 5.4f), FRotator::ZeroRotator, true, 0.f},
+		{3, TEXT("C_ShadeRim"), ELanternShape::Cylinder, FVector(0.f, 0.f,  2.2f), FVector(12.6f, 12.6f, 0.9f), FRotator::ZeroRotator, true, 0.f},
+		{3, TEXT("C_GuardNE"),  ELanternShape::Cube,     FVector( 3.6f,  3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
+		{3, TEXT("C_GuardNW"),  ELanternShape::Cube,     FVector(-3.6f,  3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
+		{3, TEXT("C_GuardSE"),  ELanternShape::Cube,     FVector( 3.6f, -3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
+		{3, TEXT("C_GuardSW"),  ELanternShape::Cube,     FVector(-3.6f, -3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
+		// The cradle is a ring and is NOT a blocker, for the reason the
+		// hurricane lamp's font is not: a solid disc under the emitter stamps
+		// a hard black circle on the floor at the keeper's feet, and the pool
+		// landing in front of him is the whole reason light is pitched down.
+		{3, TEXT("C_Cradle"),   ELanternShape::Cylinder, FVector(0.f, 0.f, -7.8f), FVector(9.8f, 9.8f, 1.8f),  FRotator::ZeroRotator, false, 0.f},
+		{3, TEXT("C_Halo"),     ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(8.6f, 8.6f, 8.6f),  FRotator::ZeroRotator, false, 0.35f},
+		{3, TEXT("C_Core"),     ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(6.0f, 6.0f, 6.0f),  FRotator::ZeroRotator, false, 1.10f},
+		{3, TEXT("C_CoreHot"),  ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(3.4f, 3.4f, 3.4f),  FRotator::ZeroRotator, false, 2.40f},
+	};
+
+	// One assembly per form, hidden until `llk.Lantern.Form` asks for it.
+	// Owner-see only: these are mockups for a camera, not something another
+	// player needs to watch a keeper carry.
+	for (const FLanternMockPart& Part : MockParts)
+	{
+		UStaticMeshComponent* Piece = CreateDefaultSubobject<UStaticMeshComponent>(
+			*FString::Printf(TEXT("LanternMock_%s"), Part.Name));
+		if (Piece == nullptr)
+		{
+			continue;
+		}
+
+		Piece->SetupAttachment(LanternBob);
+		Piece->SetRelativeLocation(Part.CentreCm);
+		Piece->SetRelativeRotation(Part.Rotation);
+		Piece->SetRelativeScale3D(Part.SizeCm / 100.f);
+		switch (Part.Shape)
+		{
+		case ELanternShape::Cube:   Piece->SetStaticMesh(Cube.Object);     break;
+		case ELanternShape::Cone:   Piece->SetStaticMesh(Cone.Object);     break;
+		case ELanternShape::Sphere: Piece->SetStaticMesh(Sphere.Object);   break;
+		default:                    Piece->SetStaticMesh(Cylinder.Object); break;
+		}
+		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Piece->SetOnlyOwnerSee(true);
+		Piece->SetVisibility(false);
+
+		// The same two rules the lamp above needed: the housing receives no
+		// light (a cage five centimetres from its own source blows out), and
+		// only the parts meant to shade it cast.
+		Piece->SetLightingChannels(false, true, false);
+		Piece->SetCastShadow(Part.bBlocksLight);
+		if (Part.bBlocksLight)
+		{
+			Piece->bCastInsetShadow = true;
+		}
+
+		if (Part.EmissiveScale > 0.f && LanternCoreMaterial.Succeeded())
+		{
+			Piece->SetMaterial(0, LanternCoreMaterial.Object);
+			LanternMockGlass.Add(Piece);
+			LanternMockGlassScales.Add(Part.EmissiveScale);
+		}
+
+		LanternMockForms.Add(Part.Form);
+		LanternMockParts.Add(Piece);
+	}
+
 	LanternCoreGlow = CreateDefaultSubobject<UPointLightComponent>(TEXT("LanternCoreGlow_Temporary"));
 	LanternCoreGlow->SetupAttachment(LanternBob);
 	LanternCoreGlow->SetRelativeLocation(FVector(0.f, 0.f, -4.f));
@@ -869,6 +1082,23 @@ void ALLKCharacter::BeginPlay()
 					 "MI_LLK_LanternCore_Working."));
 		}
 
+		for (int32 Index = 0; Index < LanternMockGlass.Num(); ++Index)
+		{
+			UStaticMeshComponent* Piece = LanternMockGlass[Index];
+			UMaterialInstanceDynamic* Mock =
+				Piece != nullptr ? Piece->CreateAndSetMaterialInstanceDynamic(0) : nullptr;
+			if (Mock != nullptr && LanternMockGlassScales.IsValidIndex(Index))
+			{
+				// Set once, not driven. A mockup is a shape to look at; the
+				// flicker belongs to whichever housing Chris keeps, and
+				// wiring three of them to it would be building the feature
+				// twice before knowing which one survives.
+				Mock->SetScalarParameterValue(
+					TEXT("CoreEmissive"),
+					LanternCoreEmissiveBase * LanternMockGlassScales[Index]);
+			}
+		}
+
 		MatchCoreGlowToLantern();
 	}
 
@@ -984,11 +1214,51 @@ void ALLKCharacter::OnLanternPossessionChanged(bool bHasLantern)
 		}
 	}
 
+	bCarryingLantern = bHasLantern;
+	ApplyLanternForm(true);
+
 	UE_LOG(LogLLK, Log, TEXT("Keeper %s the lantern (%d parts)."),
 		bHasLantern ? TEXT("is carrying") : TEXT("is not carrying"),
 		LanternParts.Num() + RemoteLanternParts.Num());
 }
 
+
+void ALLKCharacter::ApplyLanternForm(bool bForce)
+{
+	const int32 Wanted = FMath::Clamp(CVarLLKLanternForm.GetValueOnGameThread(), 0, 3);
+	if (!bForce && Wanted == AppliedLanternForm)
+	{
+		return;
+	}
+	AppliedLanternForm = Wanted;
+
+	// The real lamp answers to form 0 and to possession; a mockup answers to
+	// its own number. Both are gated on possession, because a housing in the
+	// hand of a boy who has not picked one up is the bug the single
+	// inventory above exists to prevent - and a second assembly is exactly
+	// the way that bug comes back.
+	for (const TArray<TObjectPtr<UStaticMeshComponent>>* Set : {&LanternParts, &RemoteLanternParts})
+	{
+		for (const TObjectPtr<UStaticMeshComponent>& Piece : *Set)
+		{
+			if (Piece != nullptr)
+			{
+				Piece->SetVisibility(bCarryingLantern && Wanted == 0);
+			}
+		}
+	}
+
+	for (int32 Index = 0; Index < LanternMockParts.Num(); ++Index)
+	{
+		UStaticMeshComponent* Piece = LanternMockParts[Index];
+		if (Piece != nullptr)
+		{
+			Piece->SetVisibility(
+				bCarryingLantern && LanternMockForms.IsValidIndex(Index)
+					&& LanternMockForms[Index] == Wanted);
+		}
+	}
+}
 
 void ALLKCharacter::MoveFlame(float SputterScaleThisFrame, float Depth)
 {
@@ -1065,6 +1335,7 @@ void ALLKCharacter::MatchCoreGlowToLantern()
 	// overlap, and the frame they disagreed on would be the frame the illusion
 	// failed.
 	MoveFlame(Sputter, LanternLight->GetCosmeticSputterDepth());
+	ApplyLanternForm(false);
 
 	// **An unlit lantern has an unlit chamber.** The glass was driven from
 	// the authored emissive and the sputter alone, neither of which knows
