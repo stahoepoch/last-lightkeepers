@@ -317,6 +317,59 @@ struct FLLKLanternSputterRules
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0", ClampMax = "1"))
 	float CoolingAtFullDip = 0.35f;
+
+	/**
+	 * How far the flame's tip may lean from upright, in degrees.
+	 *
+	 * **A flame moves, and this one did not.** 2026-12-01, the second pass.
+	 * The lamp got a hot core and a colour that cools as it dips, and both are
+	 * visible in a still - which is exactly the trap: in MOTION it was still
+	 * four rigid cones changing brightness together, which is a bulb behind
+	 * orange glass. Shape is most of how a flame is recognised. A candle in
+	 * the dark is identifiable from across a room with no colour information
+	 * at all, purely from the way the tongue moves.
+	 *
+	 * **Four and a half degrees, after seven came back as two flames.** The
+	 * tongues are nested cones a centimetre or so apart in radius, so a lean
+	 * that moves each tip half a centimetre moves ADJACENT tips a centimetre
+	 * apart when their phases disagree - and a still at that moment shows two
+	 * separate triangles side by side, which is unmistakably two flames. The
+	 * phases in the part table were pulled together at the same time, from
+	 * 1.4 apart to about 0.6, so the tongues now bend as one body with the
+	 * inner ones lagging. That lag is what a flame does; opposed leans are
+	 * what nothing does.
+	 *
+	 * What sells it is not the amplitude. It is that the cones lean by
+	 * different amounts at the same moment, so the silhouette changes rather
+	 * than the whole flame tipping like a mast.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0", ClampMax = "30"))
+	float FlameSwayDegrees = 4.5f;
+
+	/**
+	 * How much of its height the flame may gain or lose as it breathes.
+	 *
+	 * Width follows height the way a flame's does: a tongue that stretches
+	 * also thins. `FlameSway` makes that exact rather than approximate - the
+	 * width is the inverse square root of the height scale, which holds the
+	 * cone's volume constant - so the flame never reads as a shape being
+	 * scaled, which is what a uniform pulse looks like.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0", ClampMax = "0.9"))
+	float FlameStretch = 0.18f;
+
+	/**
+	 * How fast the flame's SHAPE moves, in cycles per second.
+	 *
+	 * Deliberately faster than `Hertz`, which is the brightness. A flame's
+	 * light breathes slowly - that is a whole body of burning gas changing
+	 * output - while its tongue flickers several times a second. Driving both
+	 * from one rate is what makes a flicker effect read as an effect: every
+	 * channel moving on the same clock is a tell nobody can name and everybody
+	 * notices.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LLK|Sputter", meta = (ClampMin = "0"))
+	float FlameHertz = 1.9f;
 };
 
 namespace LLKLanternFeel
@@ -460,6 +513,47 @@ namespace LLKLanternFeel
 	 */
 	LLK_API FLinearColor CooledFlameColor(
 		const FLinearColor& Warm, float SputterScaleThisFrame, float Depth,
+		const FLLKLanternSputterRules& Rules);
+
+	/**
+	 * How far into this frame's dip the sputter is, in [0, 1].
+	 *
+	 * Zero at the top of the breath, one at the floor of a dip as deep as
+	 * this charge allows. Exposed because two things now want it - the colour
+	 * cooling and the flame's sway, which thrashes hardest while the flame is
+	 * guttering - and a second derivation beside either caller is a second
+	 * copy of the ramp that would start disagreeing.
+	 */
+	LLK_API float DipFraction(float SputterScaleThisFrame, float Depth);
+
+	/** What one tongue of the flame is doing this frame. */
+	struct FLLKFlameSway
+	{
+		/** Multiplier on the part's authored height. Around 1. */
+		float HeightScale = 1.f;
+		/** Multiplier on its authored width; holds the cone's volume. */
+		float WidthScale = 1.f;
+		/** Lean toward the keeper and away, in degrees. */
+		float PitchDegrees = 0.f;
+		/** Lean across him, in degrees. */
+		float RollDegrees = 0.f;
+	};
+
+	/**
+	 * The flame's shape this frame: a tongue that leans and breathes.
+	 *
+	 * Pure - time, the frame's sputter, its depth, a per-part phase and the
+	 * rules in; a transform out. `PhaseOffset` is what makes four nested
+	 * cones a flame rather than a telescope: give each one a different offset
+	 * and they lean out of step, so the silhouette changes shape instead of
+	 * tipping as a unit.
+	 *
+	 * Cosmetic by the same contract as the depth and the colour. It moves
+	 * static meshes attached to the lantern bob, and nothing that reads a
+	 * light position, a reach or a detectability can see it.
+	 */
+	LLK_API FLLKFlameSway FlameSway(
+		float TimeSeconds, float SputterScaleThisFrame, float Depth, float PhaseOffset,
 		const FLLKLanternSputterRules& Rules);
 
 	/**

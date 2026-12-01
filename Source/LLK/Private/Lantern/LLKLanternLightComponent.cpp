@@ -289,6 +289,7 @@ void ULLKLanternLightComponent::TickSputter(float DeltaSeconds)
 	// exists, pass its fraction here and nothing else needs to change.
 	constexpr float ChargeFraction = 1.f;
 	SputterScaleThisFrame = LLKLanternFeel::SputterScale(SputterSeconds, ChargeFraction, SputterRules);
+	SputterDepthThisFrame = LLKLanternFeel::SputterDepth(ChargeFraction, SputterRules);
 
 	// The VISIBLE intensity only. `ResolvedRules.Intensity` is untouched, and
 	// that - not the component's `Intensity` - is what `GetLitLightSources`
@@ -307,7 +308,7 @@ void ULLKLanternLightComponent::TickSputter(float DeltaSeconds)
 	// no gameplay read touches - the same line `SetIntensity` above walks.
 	const FLinearColor Cooled = LLKLanternFeel::CooledFlameColor(
 		ResolvedRules.WarmColor.ToLinearColor(), SputterScaleThisFrame,
-		LLKLanternFeel::SputterDepth(ChargeFraction, SputterRules), SputterRules);
+		SputterDepthThisFrame, SputterRules);
 	// Compared loosely before writing: a colour is stored 8-bit per channel,
 	// so a shift smaller than a step is a render-state dirty for nothing,
 	// every frame, on the one light that is always on screen.

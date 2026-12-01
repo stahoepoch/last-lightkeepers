@@ -403,7 +403,7 @@ check(
   );
   check(
     "the mesh and the beam share a parent",
-    /BuildLantern\(LanternBob, true, LanternParts, LanternGlass\)/.test(character)
+    /BuildLantern\(LanternBob, true, LanternParts, LanternGlass, LanternFlame\)/.test(character)
       && /LanternLight->SetupAttachment\(LanternBob\)/.test(character),
     "a lamp whose light does not travel with it reads as a projected texture",
   );
@@ -453,7 +453,7 @@ check(
     const table = tableStart < 0
       ? ""
       : character.slice(tableStart, character.indexOf("auto BuildLantern", tableStart));
-    const blockers = (table.match(/,\s*true,\s*0\.f\}/g) || []).length;
+    const blockers = (table.match(/,\s*true,\s*0\.f,\s*0\.f\}/g) || []).length;
     const passers = (table.match(/,\s*false,\s*[01]/g) || []).length;
     check(
       "and the cage blocks its own light while the font does not",
@@ -504,7 +504,7 @@ check(
     const table = tableStart < 0
       ? ""
       : character.slice(tableStart, character.indexOf("auto BuildLantern", tableStart));
-    const hot = (table.match(/,\s*false,\s*[1-9]\d*\.\d+f\}/g) || []).length;
+    const hot = (table.match(/,\s*false,\s*[1-9]\d*\.\d+f,/g) || []).length;
     check(
       "the lamp has a flame in it, and the glass it has to shine through",
       hot >= 2 && readdirSync(join(root, "Tools")).includes("make_lantern_glass_additive.py"),
@@ -513,6 +513,78 @@ check(
         "glass to be a blend mode that adds rather than a wall that hides",
     );
   }
+}
+
+// **A flame is a shape, and the shape has to move.** 2026-12-01, second pass.
+// The lamp passed every check above while being, in motion, four rigid cones
+// changing brightness in unison - which is a bulb behind orange glass. None of
+// those checks could have caught it, because every one of them reads a single
+// frame.
+{
+  const character = read("Source", "LLK", "Private", "Characters", "LLKCharacter.cpp");
+  const tableStart = character.indexOf("static const FLanternPart Parts[] = {");
+  const table = tableStart < 0
+    ? ""
+    : character.slice(tableStart, character.indexOf("auto BuildLantern", tableStart));
+
+  check(
+    "the flame moves, and moves with the dip that dims it",
+    /FlameSway\(/.test(feelImpl) && /FlameSway\(/.test(feelHeader)
+      && /MoveFlame\(Sputter, LanternLight->GetCosmeticSputterDepth\(\)\)/.test(character),
+    "brightness, colour and motion are one event - a flame guttering. Driven from " +
+      "three places they are three effects that happen to overlap, and the frame " +
+      "they disagree on is the frame the illusion fails",
+  );
+
+  // The phase column is the whole reason the flame is a flame: four tongues on
+  // one phase lean in lockstep, which is a mast tipping.
+  const phases = new Set(
+    (table.match(/,\s*(?:[1-9]\d*\.\d+)f\},/g) || []).map((m) => m.trim()),
+  );
+  check(
+    "and every tongue of it has a life of its own",
+    phases.size >= 4,
+    `${phases.size} distinct flame phases in the part table. Tongues sharing a phase ` +
+      "lean in perfect step, which reads as one solid object tipping rather than as " +
+      "a flame changing shape",
+  );
+
+  check(
+    "the sway is rebuilt from the authored pose, never nudged from the last frame",
+    /Tongue\.CentreCm/.test(character)
+      && !/Piece->GetRelativeRotation\(\)/.test(character)
+      && !/Piece->GetRelativeLocation\(\)/.test(character),
+    "an incremental sway accumulates its own rounding, and a flame that drifts out " +
+      "of its chimney over ten minutes is a bug nobody finds in a playtest and " +
+      "everybody sees in a capture",
+  );
+
+  // The engine's cone is centred on its origin, so a lean taken about the
+  // component's own transform swings the foot of the flame off the burner.
+  check(
+    "and it leans about the wick rather than about the middle of the flame",
+    /Lean\.RotateVector\(FVector\(0\.f, 0\.f, HalfHeight\)\)/.test(character),
+    "a flame whose base slides off the burner and back twice a second reads as a " +
+      "loose part, not as fire",
+  );
+
+  check(
+    "the flame's motion cannot reach anything that judges light",
+    !/FlameSway|MoveFlame/.test(storm)
+      && !/ResolvedRules\.(?:Intensity|WarmColor|ReachCm)\s*=/.test(character),
+    "the sway moves static meshes on the lantern bob. LanternAnchor is upstream of " +
+      "all of it, and LanternAnchor is the only position GetLitLightSources reads",
+  );
+
+  // A moving thing is invisible to a camera that can only photograph one
+  // frame of a freshly loaded map, which is the only camera this project has.
+  check(
+    "and a still can be made to show it",
+    /llk\.Lantern\.FlameTime/.test(character),
+    "four launches of shoot_map photograph the same frame number, so four stills of " +
+      "a deterministic flame came back pixel-identical. Freezing the clock at a " +
+      "chosen second is what turns four shots into four frames of an animation",
+  );
 }
 
 console.log(`\n${checks} checks, ${failures} failed`);

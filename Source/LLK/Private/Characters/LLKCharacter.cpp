@@ -73,6 +73,36 @@ namespace
 		ECVF_Default);
 
 	/**
+	 * Hold the flame at one moment of its life, so a still can show a moving
+	 * thing.
+	 *
+	 * **Added 2026-12-01 because four stills of a moving flame came back
+	 * pixel-identical.** The flame got a lean and a breath; four separate
+	 * launches photographed from the same camera differed by not one pixel
+	 * above noise inside the lamp, and the first reading of that is "the sway
+	 * is not running". It was running. `Tools/shoot_map.ps1` fires its
+	 * commands and its capture on the same frame of a freshly loaded map, so
+	 * every launch photographs the same frame number - the presentation clock
+	 * reads the same value in all of them, and a deterministic noise asked for
+	 * the same time twice honestly answers the same pose.
+	 *
+	 * That is a property of the only camera this project has, and it means a
+	 * moving thing is invisible to it. So the clock becomes an input: at zero
+	 * or below the flame lives on the real presentation clock, and above it
+	 * the flame is frozen at that many seconds. Four shots at four times are
+	 * four frames of an animation, which is the thing that could not be seen.
+	 *
+	 * `llk.Lantern.FlameTime 3.4`. A cheat, like the grant below it.
+	 */
+	TAutoConsoleVariable<float> CVarLLKFlameTime(
+		TEXT("llk.Lantern.FlameTime"),
+		0.f,
+		TEXT("Above zero, freezes the lamp's flame at that many seconds into its ")
+		TEXT("noise, so a single still can be compared with another at a different ")
+		TEXT("time. Zero or below uses the live clock."),
+		ECVF_Cheat);
+
+	/**
 	 * Put a lit lantern in every keeper's hand, for looking at it.
 	 *
 	 * **Added 2026-12-01 because the lantern could not be photographed.** The
@@ -372,6 +402,24 @@ ALLKCharacter::ALLKCharacter()
 		 * orderings as the keeper turns.
 		 */
 		float EmissiveScale;
+		/**
+		 * Non-zero makes this part a moving tongue of the flame, and its
+		 * value is the tongue's phase in the noise.
+		 *
+		 * **One column, not a flag and a phase.** A bool saying "this moves"
+		 * beside a number saying how is two fields that can disagree, and the
+		 * disagreement that matters - a part marked as moving with no phase of
+		 * its own - is the one that looks fine in a still: four cones sharing
+		 * phase zero lean in perfect lockstep, which is a solid object tipping
+		 * like a mast, not a flame. So the phase IS the flag, and a tongue
+		 * cannot be enrolled without being given a life distinct from its
+		 * neighbours'.
+		 *
+		 * The glass sleeve is deliberately zero. The chimney does not move;
+		 * only what burns inside it does, and a chimney that breathed with the
+		 * flame would say the glass was soft.
+		 */
+		float FlamePhase;
 	};
 
 	// Z 0 is the middle of the glass chamber. The light sits at z -2, just
@@ -381,9 +429,9 @@ ALLKCharacter::ALLKCharacter()
 		// disc immediately under the flame would stamp a hard black circle on
 		// the floor at the keeper's feet, and the pool landing in front of him
 		// is the whole reason the light is pitched down.
-		{TEXT("Font"),      ELanternShape::Cylinder, FVector(0.f, 0.f, -11.0f), FVector(11.0f, 11.0f, 6.0f),  0.f, false, 0.f},
-		{TEXT("FontNeck"),  ELanternShape::Cylinder, FVector(0.f, 0.f,  -7.4f), FVector( 7.6f,  7.6f, 1.6f),  0.f, false, 0.f},
-		{TEXT("Burner"),    ELanternShape::Cylinder, FVector(0.f, 0.f,  -6.2f), FVector( 4.4f,  4.4f, 1.6f),  0.f, false, 0.f},
+		{TEXT("Font"),      ELanternShape::Cylinder, FVector(0.f, 0.f, -11.0f), FVector(11.0f, 11.0f, 6.0f),  0.f, false, 0.f, 0.f},
+		{TEXT("FontNeck"),  ELanternShape::Cylinder, FVector(0.f, 0.f,  -7.4f), FVector( 7.6f,  7.6f, 1.6f),  0.f, false, 0.f, 0.f},
+		{TEXT("Burner"),    ELanternShape::Cylinder, FVector(0.f, 0.f,  -6.2f), FVector( 4.4f,  4.4f, 1.6f),  0.f, false, 0.f, 0.f},
 
 		// **The chamber is one piece of glass, and the gradient moved into
 		// the flame.** 2026-12-01, second pass.
@@ -400,7 +448,7 @@ ALLKCharacter::ALLKCharacter()
 		// what a piece of glass IS - and the vertical falloff is now the
 		// shape of the flame burning inside it, which is where the falloff
 		// comes from in life. Six fewer primitives and no seams at all.
-		{TEXT("Glass0"),    ELanternShape::Cylinder, FVector(0.f, 0.f,   0.0f), FVector( 8.40f, 8.40f, 11.0f), 0.f, false, 0.55f},
+		{TEXT("Glass0"),    ELanternShape::Cylinder, FVector(0.f, 0.f,   0.0f), FVector( 8.40f, 8.40f, 11.0f), 0.f, false, 0.16f, 0.f},
 
 		// **The flame itself, which the chimney did not have.** 2026-12-01.
 		//
@@ -425,24 +473,26 @@ ALLKCharacter::ALLKCharacter()
 		// Not blockers. A flame does not cast a shadow, and a shadow caster
 		// four centimetres from the light it is inside would shadow the whole
 		// floor the lamp is lighting.
-		{TEXT("FlameHalo"), ELanternShape::Sphere,   FVector(0.f, 0.f,  -3.4f), FVector( 4.40f, 4.40f, 6.4f), 0.f, false, 0.45f},
-		{TEXT("Flame0"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -2.9f), FVector( 3.40f, 3.40f, 5.0f), 0.f, false, 0.90f},
-		{TEXT("Flame1"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -3.3f), FVector( 2.60f, 2.60f, 4.2f), 0.f, false, 1.30f},
-		{TEXT("Flame2"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -3.7f), FVector( 1.80f, 1.80f, 3.4f), 0.f, false, 1.70f},
-		{TEXT("Flame3"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -4.1f), FVector( 1.10f, 1.10f, 2.6f), 0.f, false, 2.10f},
+		{TEXT("Halo0"),     ELanternShape::Sphere,   FVector(0.f, 0.f,  -2.2f), FVector( 7.40f, 7.40f, 9.0f), 0.f, false, 0.10f, 8.3f},
+		{TEXT("Halo1"),     ELanternShape::Sphere,   FVector(0.f, 0.f,  -2.8f), FVector( 5.40f, 5.40f, 7.2f), 0.f, false, 0.14f, 9.7f},
+		{TEXT("Halo2"),     ELanternShape::Sphere,   FVector(0.f, 0.f,  -3.4f), FVector( 3.60f, 3.60f, 5.4f), 0.f, false, 0.18f, 11.1f},
+		{TEXT("Flame0"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -1.9f), FVector( 3.60f, 3.60f, 7.0f), 0.f, false, 0.80f, 1.7f},
+		{TEXT("Flame1"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -2.4f), FVector( 2.70f, 2.70f, 6.0f), 0.f, false, 1.20f, 2.2f},
+		{TEXT("Flame2"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -3.0f), FVector( 1.80f, 1.80f, 4.8f), 0.f, false, 1.70f, 2.8f},
+		{TEXT("Flame3"),    ELanternShape::Cone,     FVector(0.f, 0.f,  -3.6f), FVector( 1.05f, 1.05f, 3.6f), 0.f, false, 2.30f, 3.5f},
 
 		// The cage. Four uprights on a 10 cm circle at 45, 135, 225 and 315
 		// degrees - off the cardinal axes on purpose, so no bar sits exactly
 		// along the keeper's line of sight and vanishes.
-		{TEXT("CageNE"),    ELanternShape::Cube,     FVector( 3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
-		{TEXT("CageNW"),    ELanternShape::Cube,     FVector(-3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
-		{TEXT("CageSE"),    ELanternShape::Cube,     FVector( 3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
-		{TEXT("CageSW"),    ELanternShape::Cube,     FVector(-3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f},
+		{TEXT("CageNE"),    ELanternShape::Cube,     FVector( 3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f, 0.f},
+		{TEXT("CageNW"),    ELanternShape::Cube,     FVector(-3.5f,  3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f, 0.f},
+		{TEXT("CageSE"),    ELanternShape::Cube,     FVector( 3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f, 0.f},
+		{TEXT("CageSW"),    ELanternShape::Cube,     FVector(-3.5f, -3.5f, 0.0f), FVector(0.9f, 0.9f, 12.0f), 0.f, true,  0.f, 0.f},
 
 		// The rings the cage runs between. The lower one sits under the flame
 		// and is not a blocker, for the same reason the font is not.
-		{TEXT("RingLower"), ELanternShape::Cylinder, FVector(0.f, 0.f,  -5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, false, 0.f},
-		{TEXT("RingUpper"), ELanternShape::Cylinder, FVector(0.f, 0.f,   5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, true,  0.f},
+		{TEXT("RingLower"), ELanternShape::Cylinder, FVector(0.f, 0.f,  -5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, false, 0.f, 0.f},
+		{TEXT("RingUpper"), ELanternShape::Cylinder, FVector(0.f, 0.f,   5.6f), FVector(10.6f, 10.6f, 0.9f),  0.f, true,  0.f, 0.f},
 
 		// **The hood, now the shape a hood is.** It was a flat disc, which is
 		// a lid; a hurricane lantern's hood is a flared cone, and the flare
@@ -454,8 +504,8 @@ ALLKCharacter::ALLKCharacter()
 		//
 		// The vent stays a cylinder: a real one is a short chimney through
 		// the hood's narrow top, and it reads as one poking out of the cone.
-		{TEXT("Hood"),      ELanternShape::Cone,     FVector(0.f, 0.f,   8.2f), FVector(11.4f, 11.4f, 4.0f),  0.f, true,  0.f},
-		{TEXT("VentCap"),   ELanternShape::Cylinder, FVector(0.f, 0.f,   9.8f), FVector( 3.2f,  3.2f, 1.8f),  0.f, true,  0.f},
+		{TEXT("Hood"),      ELanternShape::Cone,     FVector(0.f, 0.f,   8.2f), FVector(11.4f, 11.4f, 4.0f),  0.f, true,  0.f, 0.f},
+		{TEXT("VentCap"),   ELanternShape::Cylinder, FVector(0.f, 0.f,   9.8f), FVector( 3.2f,  3.2f, 1.8f),  0.f, true,  0.f, 0.f},
 
 		// **The bail, as an arc, and the sign that cost three builds.** A bail
 		// is a bent wire and the bend is most of what says an object is
@@ -482,18 +532,19 @@ ALLKCharacter::ALLKCharacter()
 		// object in frame every second of this game. Each is 2.8 cm on a
 		// 2.2 cm step, which overlaps by a quarter: enough that a chain of
 		// straight pieces reads as a curve, now that the pieces lie along it.
-		{TEXT("Bail0"),     ELanternShape::Cube,     FVector(0.f, -5.067f,  7.822f), FVector(0.7f, 0.7f, 2.80f),   18.1f, false, 0.f},
-		{TEXT("Bail1"),     ELanternShape::Cube,     FVector(0.f, -3.960f,  9.738f), FVector(0.7f, 0.7f, 2.80f),   42.1f, false, 0.f},
-		{TEXT("Bail2"),     ELanternShape::Cube,     FVector(0.f, -2.167f, 11.040f), FVector(0.7f, 0.7f, 2.80f),   66.0f, false, 0.f},
-		{TEXT("Bail3"),     ELanternShape::Cube,     FVector(0.f,  0.000f, 11.500f), FVector(0.7f, 0.7f, 2.80f),   90.0f, false, 0.f},
-		{TEXT("Bail4"),     ELanternShape::Cube,     FVector(0.f,  2.167f, 11.040f), FVector(0.7f, 0.7f, 2.80f),  114.0f, false, 0.f},
-		{TEXT("Bail5"),     ELanternShape::Cube,     FVector(0.f,  3.960f,  9.738f), FVector(0.7f, 0.7f, 2.80f),  137.9f, false, 0.f},
-		{TEXT("Bail6"),     ELanternShape::Cube,     FVector(0.f,  5.067f,  7.822f), FVector(0.7f, 0.7f, 2.80f),  161.9f, false, 0.f},
+		{TEXT("Bail0"),     ELanternShape::Cube,     FVector(0.f, -5.067f,  7.822f), FVector(0.7f, 0.7f, 2.80f),   18.1f, false, 0.f, 0.f},
+		{TEXT("Bail1"),     ELanternShape::Cube,     FVector(0.f, -3.960f,  9.738f), FVector(0.7f, 0.7f, 2.80f),   42.1f, false, 0.f, 0.f},
+		{TEXT("Bail2"),     ELanternShape::Cube,     FVector(0.f, -2.167f, 11.040f), FVector(0.7f, 0.7f, 2.80f),   66.0f, false, 0.f, 0.f},
+		{TEXT("Bail3"),     ELanternShape::Cube,     FVector(0.f,  0.000f, 11.500f), FVector(0.7f, 0.7f, 2.80f),   90.0f, false, 0.f, 0.f},
+		{TEXT("Bail4"),     ELanternShape::Cube,     FVector(0.f,  2.167f, 11.040f), FVector(0.7f, 0.7f, 2.80f),  114.0f, false, 0.f, 0.f},
+		{TEXT("Bail5"),     ELanternShape::Cube,     FVector(0.f,  3.960f,  9.738f), FVector(0.7f, 0.7f, 2.80f),  137.9f, false, 0.f, 0.f},
+		{TEXT("Bail6"),     ELanternShape::Cube,     FVector(0.f,  5.067f,  7.822f), FVector(0.7f, 0.7f, 2.80f),  161.9f, false, 0.f, 0.f},
 	};
 
 	auto BuildLantern = [&](USceneComponent* Parent, bool bOnlyOwner,
 		TArray<TObjectPtr<UStaticMeshComponent>>& OutParts,
-		TArray<TObjectPtr<UStaticMeshComponent>>& OutGlass)
+		TArray<TObjectPtr<UStaticMeshComponent>>& OutGlass,
+		TArray<FLLKFlameTongue>& OutFlame)
 	{
 		for (const FLanternPart& Part : Parts)
 		{
@@ -554,12 +605,26 @@ ALLKCharacter::ALLKCharacter()
 				OutGlass.Add(Piece);
 			}
 
+			// The pose is recorded here rather than read back off the
+			// component later, because `MoveFlame` rebuilds the transform
+			// from the authored pose every frame instead of nudging the last
+			// one. See `FLLKFlameTongue`.
+			if (Part.FlamePhase != 0.f)
+			{
+				FLLKFlameTongue Tongue;
+				Tongue.Piece = Piece;
+				Tongue.CentreCm = Part.CentreCm;
+				Tongue.SizeCm = Part.SizeCm;
+				Tongue.PhaseOffset = Part.FlamePhase;
+				OutFlame.Add(Tongue);
+			}
+
 			OutParts.Add(Piece);
 		}
 	};
 
-	BuildLantern(LanternBob, true, LanternParts, LanternGlass);
-	BuildLantern(RemoteLanternBob, false, RemoteLanternParts, RemoteLanternGlass);
+	BuildLantern(LanternBob, true, LanternParts, LanternGlass, LanternFlame);
+	BuildLantern(RemoteLanternBob, false, RemoteLanternParts, RemoteLanternGlass, RemoteLanternFlame);
 
 	// The profile, once. Both lamps are built from the same table in the same
 	// order, so one array of scales indexes either set - and deriving it from
@@ -925,6 +990,55 @@ void ALLKCharacter::OnLanternPossessionChanged(bool bHasLantern)
 }
 
 
+void ALLKCharacter::MoveFlame(float SputterScaleThisFrame, float Depth)
+{
+	// Presentation time, not world time: the same clock the sway and the
+	// sputter run on, so a paused lamp holds its pose instead of jumping to
+	// wherever the noise had got to. Overridden only by the photographic
+	// freeze above, which exists because a still cannot otherwise see motion.
+	const float Frozen = CVarLLKFlameTime.GetValueOnGameThread();
+	const float Now = Frozen > 0.f ? Frozen : LanternPresentationSeconds;
+	const FLLKLanternSputterRules& Rules = LanternLight->SputterRules;
+
+	for (const TArray<FLLKFlameTongue>* Set : {&LanternFlame, &RemoteLanternFlame})
+	{
+		for (const FLLKFlameTongue& Tongue : *Set)
+		{
+			if (Tongue.Piece == nullptr)
+			{
+				continue;
+			}
+
+			const LLKLanternFeel::FLLKFlameSway Sway = LLKLanternFeel::FlameSway(
+				Now, SputterScaleThisFrame, Depth, Tongue.PhaseOffset, Rules);
+
+			// **The flame is rooted at the wick, and the engine's cones are
+			// not.** `BasicShapes/Cone` is centred on its origin, so rotating
+			// one about its own transform swings the base as far as the tip -
+			// a flame whose foot slides off the burner and back twice a
+			// second, which reads as a loose part rather than as fire.
+			//
+			// So the lean is taken about the BASE: the pivot is half a height
+			// below the authored centre, and the centre is moved to wherever
+			// the rotation puts it. Exact rather than a small-angle
+			// approximation, because the whole point of the sway is that it
+			// stays inside an 8.4 cm chimney and an approximation that drifts
+			// outward is one that puts the tip through the glass.
+			const FRotator Lean(Sway.PitchDegrees, 0.f, Sway.RollDegrees);
+			const float HalfHeight = 0.5f * Tongue.SizeCm.Z * Sway.HeightScale;
+			const FVector Base = Tongue.CentreCm - FVector(0.f, 0.f, 0.5f * Tongue.SizeCm.Z);
+
+			Tongue.Piece->SetRelativeRotation(Lean);
+			Tongue.Piece->SetRelativeLocation(
+				Base + Lean.RotateVector(FVector(0.f, 0.f, HalfHeight)));
+			Tongue.Piece->SetRelativeScale3D(
+				FVector(Tongue.SizeCm.X * Sway.WidthScale,
+					Tongue.SizeCm.Y * Sway.WidthScale,
+					Tongue.SizeCm.Z * Sway.HeightScale) / 100.f);
+		}
+	}
+}
+
 void ALLKCharacter::MatchCoreGlowToLantern()
 {
 	if (LanternLight == nullptr)
@@ -943,6 +1057,14 @@ void ALLKCharacter::MatchCoreGlowToLantern()
 	const FLinearColor Warm = LanternLight->GetCosmeticLightColor();
 	const float Sputter = LanternLight->GetCosmeticSputterScale();
 	const float Glow = LanternCoreGlowBaseCd * Sputter;
+
+	// **And the flame's SHAPE, which is the part a still cannot judge.** The
+	// brightness, the colour and the motion are one event - a flame
+	// guttering - so they are driven from one place on one frame's numbers.
+	// Split across two functions they would be three effects that happen to
+	// overlap, and the frame they disagreed on would be the frame the illusion
+	// failed.
+	MoveFlame(Sputter, LanternLight->GetCosmeticSputterDepth());
 
 	// **An unlit lantern has an unlit chamber.** The glass was driven from
 	// the authored emissive and the sputter alone, neither of which knows

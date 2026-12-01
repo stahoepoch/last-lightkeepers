@@ -126,6 +126,64 @@ namespace LLKLanternFeel
 		return FMath::Lerp(Full, FMath::Max(Full, Empty), Low);
 	}
 
+	// How far into its own available dip this frame actually is. Measured
+	// against the depth in play rather than against 1, because a full lantern
+	// only ever dips a seventh of the way to black, and anything scaled by
+	// that fraction of black would never arrive.
+	float DipFraction(float SputterScaleThisFrame, float Depth)
+	{
+		const float Safe = FMath::Clamp(Finite(Depth), 0.f, 1.f);
+		if (Safe <= KINDA_SMALL_NUMBER)
+		{
+			return 0.f;
+		}
+		return FMath::Clamp(
+			(1.f - FMath::Clamp(Finite(SputterScaleThisFrame, 1.f), 0.f, 1.f)) / Safe, 0.f, 1.f);
+	}
+
+	FLLKFlameSway FlameSway(
+		float TimeSeconds, float SputterScaleThisFrame, float Depth, float PhaseOffset,
+		const FLLKLanternSputterRules& Rules)
+	{
+		FLLKFlameSway Out;
+
+		const float Lean = FMath::Clamp(Finite(Rules.FlameSwayDegrees), 0.f, 30.f);
+		const float Stretch = FMath::Clamp(Finite(Rules.FlameStretch), 0.f, 0.9f);
+		if (Lean <= KINDA_SMALL_NUMBER && Stretch <= KINDA_SMALL_NUMBER)
+		{
+			return Out;
+		}
+
+		// **A guttering flame thrashes.** The dip is already carrying the
+		// brightness and the colour; letting it carry the motion too is what
+		// makes the three read as one event instead of three effects. Half
+		// again at the floor of the dip - enough to see, not enough to make a
+		// steady flame look calm by comparison.
+		const float Gust = 1.f + 0.5f * DipFraction(SputterScaleThisFrame, Depth);
+
+		// Three incommensurate rates off one clock. Perlin rather than sine
+		// because a sine's turning points are evenly spaced and the eye finds
+		// that rhythm within about two seconds; and 1.0 / 1.43 / 2.17 rather
+		// than 1 / 2 / 3 because harmonics re-synchronise and a flame that
+		// returns to the same pose on a beat is a flame on a loop.
+		const float T = Finite(TimeSeconds) * FMath::Max(0.f, Finite(Rules.FlameHertz))
+			+ Finite(PhaseOffset);
+
+		Out.PitchDegrees = Lean * Gust * FMath::PerlinNoise1D(T);
+		Out.RollDegrees = Lean * Gust * FMath::PerlinNoise1D(T * 1.43f + 37.f);
+
+		// Height around 1, and the width that holds the cone's volume: a
+		// tongue that stretches thins. 1/sqrt is exact for a cone scaled
+		// equally in both horizontal axes, so this is not an approximation of
+		// the look - it IS constant volume, which is why it reads as burning
+		// gas rather than as a mesh being scaled.
+		Out.HeightScale = FMath::Max(
+			0.05f, 1.f + Stretch * Gust * FMath::PerlinNoise1D(T * 2.17f + 71.f));
+		Out.WidthScale = FMath::InvSqrt(Out.HeightScale);
+
+		return Out;
+	}
+
 	FLinearColor CooledFlameColor(
 		const FLinearColor& Warm, float SputterScaleThisFrame, float Depth,
 		const FLLKLanternSputterRules& Rules)
@@ -137,13 +195,7 @@ namespace LLKLanternFeel
 			return Warm;
 		}
 
-		// How far into its own available dip this frame actually is. Measured
-		// against the depth in play rather than against 1, because a full
-		// lantern only ever dips a seventh of the way to black and a colour
-		// shift scaled by that would never arrive.
-		const float Dip = FMath::Clamp(
-			(1.f - FMath::Clamp(Finite(SputterScaleThisFrame, 1.f), 0.f, 1.f)) / Safe, 0.f, 1.f);
-		const float Cool = Cooling * Dip;
+		const float Cool = Cooling * DipFraction(SputterScaleThisFrame, Safe);
 
 		// Red is what survives a cooling flame; blue goes first and green
 		// follows it at about half the rate. Not a physical black-body curve -

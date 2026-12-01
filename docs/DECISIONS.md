@@ -920,3 +920,70 @@ off the top, and it remains the part that most changes how the *room* looks.
 automation green. Verified from five stills at the pinned exposure with
 `llk.Lantern.Grant`. **Chris has not walked it.** The emissive (4.0), the
 cooling (0.35) and the flame's proportions are seeds, not locks.
+
+## 103. The flame was a shape that never changed, and the camera could not have seen it if it had
+
+2026-12-01, the second pass of the day. Chris: *"Keep going."*
+
+**The lamp passed every check it had while being, in motion, a bulb behind
+orange glass.** Row 102 gave it a hot core, a chimney that is one piece of
+glass and a colour that cools as it dips, and in a still it looked like a
+flame. That is exactly the trap: every check this project owns reads a single
+frame, and so does every picture of it. A flame's shape is most of how a flame
+is recognised — a candle is identifiable across a dark room with no colour
+information at all, purely from the way the tongue moves — and this one was
+four rigid cones changing brightness in unison.
+
+**So the flame leans and breathes.** `LLKLanternFeel::FlameSway` is pure, like
+the sputter and the cooling beside it: time, the frame's dip and a per-part
+phase in, a lean and a stretch out. Three Perlin rates at 1.0 / 1.43 / 2.17 of
+`FlameHertz` rather than 1 / 2 / 3, because harmonics re-synchronise and a
+flame that returns to the same pose on a beat is a flame on a loop. The width
+is the inverse square root of the height, which holds a cone's volume exactly:
+a tongue that stretches thins, and a tongue scaled uniformly is a mesh being
+pulsed.
+
+**The phase column is the feature.** Each tongue carries one number that both
+enrols it in the flame and gives it a life distinct from its neighbours'; a
+bool beside a phase would be two fields that can disagree, and the
+disagreement that matters — several cones marked as moving with no phase of
+their own — is the one that looks fine in a still and reads as a mast tipping
+in motion.
+
+**And the motion is driven where the brightness and the colour are.**
+Brightness, colour and shape are one event, a flame guttering. Split across
+separate calls they become three effects that happen to overlap, and the frame
+they disagree on is the frame the illusion fails. The dip reaches all three:
+the flame thrashes half again as hard at the floor of a dip as at the top of
+the breath.
+
+**The finding: a still cannot photograph a moving thing, and a still is all
+this project has.** Four launches of `Tools/shoot_map.ps1` from the same camera
+came back differing by not one pixel above noise inside the lamp. The first
+reading of that is "the sway is not running". It was running. `shoot_map` fires
+its commands and its capture on the same frame of a freshly loaded map, so
+every launch photographs the same frame number — the presentation clock reads
+the same value in all of them, and a deterministic noise asked for the same
+time twice honestly answers the same pose. `llk.Lantern.FlameTime <seconds>`
+freezes the flame at a chosen moment, which turns four launches into four
+frames of an animation. It is the only way anybody remote will ever judge
+anything in this game that moves, and nothing else here moves yet.
+
+**Two things the frames then showed, which no test would have.** The chimney
+was the brightest object in the lamp — a flat orange wall at 0.55 that the
+flame could not stand out against — so the glass dropped to 0.16 and the
+flame grew to fill the chamber, which is what a hurricane lantern looks like:
+a dark amber chimney with a bright tongue inside it. And at seven degrees the
+nested cones leant far enough apart that a frame caught two separate triangles
+side by side, unmistakably two flames. The lean is 4.5 degrees and the phases
+were pulled from 1.4 apart to about 0.6, so the tongues bend as one body with
+the inner ones lagging. That lag is what a flame does; opposed leans are what
+nothing does. The single halo sphere became three nested ones for the same
+reason the chimney stopped being seven: one sphere draws one hard ellipse, and
+three summing cover their own edges.
+
+159 checks in `tests/light-authority.test.mjs`, in-engine automation green.
+Verified from twelve stills at the pinned exposure, in three sets of four
+frozen flame times. **Chris has not walked it.** The lean (4.5°), the stretch
+(0.18), `FlameHertz` (1.9) and the glass at 0.16 are seeds, not locks, and the
+lamp is still engine primitives.

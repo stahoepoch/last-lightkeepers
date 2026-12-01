@@ -43,6 +43,41 @@ class UInputMappingContext;
 enum class ELLKLanternChangeReason : uint8;
 
 /**
+ * One tongue of the lamp's flame, and the pose it was authored at.
+ *
+ * **The authored pose has to be kept, because the sway is absolute.** 2026-12-01.
+ * A flame's lean is recomputed every frame from a noise function, not nudged
+ * from wherever it ended up last frame: an incremental sway accumulates its own
+ * rounding, and a flame that drifts out of its chimney over ten minutes is a
+ * bug nobody finds in a playtest and everybody sees in a capture. So the
+ * component's own transform is never read back - this is the pose the part
+ * table declared, and every frame is built from it.
+ *
+ * `PhaseOffset` is what makes four nested cones a flame rather than a
+ * telescope. Give them the same phase and they lean in lockstep, which is a
+ * solid object tipping; give them different ones and the silhouette changes.
+ */
+USTRUCT()
+struct FLLKFlameTongue
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Piece = nullptr;
+
+	/** Centimetres, relative to the lantern bob, as the part table declared. */
+	UPROPERTY()
+	FVector CentreCm = FVector::ZeroVector;
+
+	/** Authored size in centimetres. The Z is the full height of the cone. */
+	UPROPERTY()
+	FVector SizeCm = FVector::OneVector;
+
+	UPROPERTY()
+	float PhaseOffset = 0.f;
+};
+
+/**
  * The actions the keeper needs, and the context that maps keys to them.
  *
  * One struct rather than five loose pointers so that "do we have input?" is a
@@ -656,6 +691,36 @@ protected:
 
 	/** The authored `CoreEmissive` the sputter scales. Read from the instance at BeginPlay. */
 	float LanternCoreEmissiveBase = 1.f;
+
+	/**
+	 * The parts of the lamp that are flame rather than lamp, and so move.
+	 *
+	 * **The still was the trap.** The lamp got a hot core and a colour that
+	 * cools as it dips on 2026-12-01, and in a frame it looked like a flame.
+	 * In motion it was four rigid cones changing brightness in unison, which
+	 * is a bulb behind orange glass - and shape is most of how a flame is
+	 * recognised. A candle is identifiable across a dark room with no colour
+	 * information at all, from the way the tongue moves.
+	 *
+	 * Built from the part table, like the gradient above, so a flame part
+	 * added without a phase cannot end up in a list that says it moves.
+	 * Cosmetic: these are static meshes on the bob, and `LanternAnchor` - the
+	 * only position the light field reads - is upstream of all of it.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<FLLKFlameTongue> LanternFlame;
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<FLLKFlameTongue> RemoteLanternFlame;
+
+	/**
+	 * Leans and stretches every tongue of the flame for this frame.
+	 *
+	 * Called from the same place the brightness and the colour are driven, so
+	 * the three cannot run on different frames and disagree about how deep the
+	 * dip is.
+	 */
+	void MoveFlame(float SputterScaleThisFrame, float Depth);
 
 	// ---- crouch camera (2026-11-28) ---------------------------------------
 	//

@@ -311,6 +311,96 @@ bool FLLKLanternFeelTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("while still obeying the hard rail"), SprintPeak <= R.MaxOffsetCm);
 	}
 
+	// ---- the flame has a shape, and the shape moves ----------------------
+	//
+	// 2026-12-01. The lamp passed every check it had while being, in motion,
+	// four rigid cones changing brightness in unison. None of those checks
+	// could have caught it: they all read one frame. These compare frames.
+	{
+		const FLLKLanternSputterRules S;
+
+		// A tongue is never still for a second at a time. Sampled across six
+		// seconds rather than two frames apart, because adjacent frames of a
+		// slow noise are nearly equal by design and a test that only proves
+		// THAT would pass on a flame frozen at a lean.
+		float MinPitch = 1e9f;
+		float MaxPitch = -1e9f;
+		float MinHeight = 1e9f;
+		float MaxHeight = -1e9f;
+		for (int32 Frame = 0; Frame < 360; ++Frame)
+		{
+			const LLKLanternFeel::FLLKFlameSway Sway =
+				LLKLanternFeel::FlameSway(Frame / 60.f, 1.f, S.DepthAtFullCharge, 1.7f, S);
+			MinPitch = FMath::Min(MinPitch, Sway.PitchDegrees);
+			MaxPitch = FMath::Max(MaxPitch, Sway.PitchDegrees);
+			MinHeight = FMath::Min(MinHeight, Sway.HeightScale);
+			MaxHeight = FMath::Max(MaxHeight, Sway.HeightScale);
+		}
+
+		TestTrue(TEXT("the flame leans, and keeps changing its mind over six seconds"),
+			MaxPitch - MinPitch > 1.f);
+		TestTrue(TEXT("and it breathes, so the silhouette changes as well as the angle"),
+			MaxHeight - MinHeight > 0.02f);
+		TestTrue(TEXT("but it never leans further than authored, so the tip stays inside "
+					  "the chimney"),
+			FMath::Max(FMath::Abs(MaxPitch), FMath::Abs(MinPitch)) <= S.FlameSwayDegrees + 0.01f);
+
+		// **The phase column is the whole reason the flame is a flame.** Four
+		// cones on one phase lean in lockstep, which is a mast tipping. This
+		// is the assertion that would have failed the first version of this
+		// feature, had it shipped with a bool instead of a phase.
+		const LLKLanternFeel::FLLKFlameSway Inner =
+			LLKLanternFeel::FlameSway(3.f, 1.f, S.DepthAtFullCharge, 1.7f, S);
+		const LLKLanternFeel::FLLKFlameSway Outer =
+			LLKLanternFeel::FlameSway(3.f, 1.f, S.DepthAtFullCharge, 6.3f, S);
+		TestTrue(TEXT("two tongues on different phases lean differently on the same frame"),
+			FMath::Abs(Inner.PitchDegrees - Outer.PitchDegrees) > 0.2f);
+
+		// Constant volume, exactly: a tongue that stretches thins. Asserted
+		// rather than trusted because the look depends on it - a flame scaled
+		// uniformly reads as a mesh being pulsed.
+		TestTrue(TEXT("a stretched tongue thins, holding the cone's volume"),
+			FMath::IsNearlyEqual(
+				Inner.WidthScale * Inner.WidthScale * Inner.HeightScale, 1.f, 0.002f));
+
+		// A guttering flame thrashes. The dip has to reach the motion, or the
+		// brightness, the colour and the shape are three effects that happen
+		// to overlap rather than one event.
+		float CalmSpan = 0.f;
+		float GutterSpan = 0.f;
+		for (int32 Frame = 0; Frame < 360; ++Frame)
+		{
+			const float T = Frame / 60.f;
+			CalmSpan = FMath::Max(CalmSpan, FMath::Abs(
+				LLKLanternFeel::FlameSway(T, 1.f, S.DepthAtFullCharge, 1.7f, S).PitchDegrees));
+			GutterSpan = FMath::Max(GutterSpan, FMath::Abs(
+				LLKLanternFeel::FlameSway(
+					T, 1.f - S.DepthAtFullCharge, S.DepthAtFullCharge, 1.7f, S).PitchDegrees));
+		}
+		TestTrue(TEXT("and it thrashes harder at the bottom of a dip than at the top"),
+			GutterSpan > CalmSpan);
+
+		// Switched off means still, not subtly moving. The honest way to turn
+		// a feature off is for its own zero to mean nothing at all.
+		FLLKLanternSputterRules Off;
+		Off.FlameSwayDegrees = 0.f;
+		Off.FlameStretch = 0.f;
+		const LLKLanternFeel::FLLKFlameSway Dead =
+			LLKLanternFeel::FlameSway(4.f, 0.8f, 0.14f, 1.7f, Off);
+		TestTrue(TEXT("zero amplitude holds the flame perfectly still"),
+			Dead.PitchDegrees == 0.f && Dead.RollDegrees == 0.f
+				&& Dead.HeightScale == 1.f && Dead.WidthScale == 1.f);
+
+		// A hitch, a bad frame, a NaN out of a division nobody expected: the
+		// flame may look wrong for a frame but it may not become a flame of
+		// infinite height, which is a mesh filling the screen.
+		const LLKLanternFeel::FLLKFlameSway Hostile = LLKLanternFeel::FlameSway(
+			std::numeric_limits<float>::quiet_NaN(), -3.f, 9.f, 1.7f, S);
+		TestTrue(TEXT("a NaN clock cannot produce an infinite flame"),
+			FMath::IsFinite(Hostile.HeightScale) && Hostile.HeightScale > 0.f
+				&& FMath::IsFinite(Hostile.PitchDegrees));
+	}
+
 	return true;
 }
 

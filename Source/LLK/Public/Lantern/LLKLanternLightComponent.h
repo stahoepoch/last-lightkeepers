@@ -229,6 +229,19 @@ public:
 	float GetCosmeticSputterScale() const { return SputterScaleThisFrame; }
 
 	/**
+	 * How deep this frame's dip was ALLOWED to go, in [0, 1].
+	 *
+	 * A dip of a given size means nothing on its own: a full lantern only
+	 * breathes a seventh of the way down, so an eighth-of-a-stop dip is near
+	 * the floor of its range, while the same dip on an empty one has barely
+	 * started. Everything that reacts to the dip - the colour cooling, the
+	 * flame's sway - needs this to read the scale above. Published rather
+	 * than recomputed beside each caller, because a second copy of the charge
+	 * ramp is a second thing to move the day a charge model lands.
+	 */
+	float GetCosmeticSputterDepth() const { return SputterDepthThisFrame; }
+
+	/**
 	 * This frame's visible colour: the authored warm, cooled toward ember by
 	 * however deep into its dip the flame is.
 	 *
@@ -379,6 +392,9 @@ protected:
 
 	/** The last multiplier applied, so the core glow can follow it. */
 	float SputterScaleThisFrame = 1.f;
+
+	/** The depth that scale was measured against. Cosmetic, like the scale. */
+	float SputterDepthThisFrame = 0.f;
 
 	/** Last frame's cooled colour, so a colour that has not moved is not rewritten. */
 	FLinearColor CosmeticColorThisFrame = FLinearColor::White;
