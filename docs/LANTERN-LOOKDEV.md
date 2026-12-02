@@ -1,8 +1,17 @@
-# Lantern lookdev — A/B/C for Chris to pick from
+# Lantern lookdev
 
-Built 2026-10-31 by Claude in `LLK_LightLab`. **This is a comparison, not a
+## Status, 2026-12-01
+
+Chris has chosen the housing: the **Inspection Wand (H1)**. See that section
+below, recorded as `DECISIONS.md` row 104. The A/B/C rigs that follow are the
+2026-10-31 lighting comparison; they are not a housing pick, and the numbers
+in them are the lab's, not today's `data/lantern.json`.
+
+## A/B/C for Chris to pick from
+
+Built 2026-10-31 by Claude in `LLK_LightLab`. **This was a comparison, not a
 decision.** Nothing here changes `data/lantern.json`, gameplay code, or the
-gameplay light field. Chris picks which one feels carried.
+gameplay light field. It asked which lighting rig felt carried.
 
 **Contact sheets:** `docs/lightlab/lantern/SHEET_close.png` (the important one)
 and `docs/lightlab/lantern/SHEET_far.png`. Individual frames alongside them.
@@ -144,3 +153,106 @@ field reads `GetGameplayRadiusCm()`, not `AttenuationRadius` (`d065469`, with a
 test that moves attenuation behind the game's back and requires the gameplay
 answer not to follow), so **nothing in this lab is capable of changing whether a
 relic is readable.** That separation is deliberate and was left intact.
+
+---
+
+## Iris wand (H1) — the chosen housing, 2026-12-01
+
+**LOCKED** by Chris, 2026-12-01, as `DECISIONS.md` row 104. This is a look
+decision, not a built mesh. Nothing here changes `data/lantern.json`,
+gameplay reach, or the light field.
+
+Chris, choosing among look concepts: *"i like a combination of somehow C, D,
+E. mostly the wand with the iris eye."* Then, approving H1 and a local docs
+commit: *"commit the docs, i like the choice."* The concept page is
+[Lantern look: the Iris wand hybrid](https://cursor.com/canvas/store-cd8a541e-9f52-44c9-8a64-77b5e5547bac/dc74394b-0396-44ab-b602-0c137579513c).
+
+### What it is
+
+A short inspection wand, about 28 cm, held like a flashlight rather than
+hung from a bail, sized for a 134 cm nine-year-old. Worn institutional
+service hardware: matte gunmetal barrel, brushed brass, a rubber-wrapped
+rear grip. 2700 K amber, no flame, no chrome, no screens, and no verbatim
+fraternal-order emblems (`PREMISE.md`: do not name any real fraternal
+order; invent the marks).
+
+| Piece | Role |
+| --- | --- |
+| Mechanical iris at the head | The Hooded / Working / Open dial |
+| Sealed glass cube in a mid-barrel lattice window | The power cell, facing the child |
+| Glyph wheel with three original glyphs | Detents for the three states, and the sputter tell |
+| Slim ring collar | The only armillary leftover on this housing |
+| Sprung sleeve | The shutter: a separate verb from the dial |
+
+It is a combination of three earlier directions, weighted the way Chris
+asked: **D** (the iris wand) leads; **E** supplies the cube, the lattice
+and the glyph wheel; **C** is a slim collar, and how much more ring belongs
+on the wand is still open.
+
+### Self-visibility, and the finding in `d81030d`
+
+The iris only shapes the forward beam. The sealed cube sits in a mid-barrel
+lattice window that faces the child, so the carrier sees amber glow even
+when the aperture points down or away.
+
+Commit `d81030d` found that an emitter facing only down photographed as a
+black stick: the keeper could not tell, from his own eye, whether his
+lantern was lit. Hooded still shows a dim cube, which is what keeps that
+from happening at the darkest setting. The cube's glow is cosmetic. It is
+not a second `LLKLightField` source, and it does not change detectability,
+relic readability or enemy reach (`docs/GAME-THESIS.md`: visual light and
+gameplay detection stay separate).
+
+### Dial states
+
+The iris opening is the authored level. Values are today's
+`data/lantern.json` seeds, not locks, default Working:
+
+| State | Reach (studs) | Cone (degrees) | Detectability | On the object |
+| --- | --- | --- | --- | --- |
+| **Hooded** | 8 | 80 | 0.20 | Iris almost shut, a pinhole of light, cube dim but still visible in the lattice |
+| **Working** | 20 | 130 | 0.55 | Iris half open, steady medium cube |
+| **Open** | 30 | 170 | 1.00 | Iris retracted to the rim, a bright flood, cube at full amber |
+
+In engine, Open should keep a thin ring of retracted blades so the head
+does not look like a different object. Perception reads the authored
+level, never a flicker (row 94).
+
+### Shutter and sputter
+
+The shutter is a **separate sleeve**, as `docs/THE-LANTERN.md` requires:
+two verbs, two mechanisms. It hides visible spill and leaves the core
+powered and humming. **Open:** whether the sleeve also covers the lattice
+window, so the only remaining tell that the core is on is the hum.
+
+The sputter is visual and never reaches detection. The tell is the cube
+cooling toward a **red ember**, with the glyph slots dropping out, then
+snapping back. Charge is infinite today, so row 94's sputter is a faint
+breathing for now; a deep ember remains a reserved event or damage reading,
+not a fuel gauge.
+
+### What this maps onto, and what it does not
+
+The shape maps onto existing `llk.Lantern.Form` 1, the lens head: a
+barrel, a bladed iris as the hood, and a sprung sleeve as the shutter.
+What H1 would add, if it is built, is a visible cube in a lattice window
+in place of a hidden core, and the glyph wheel. **It is not built yet,
+and this page is not a request to edit those housings.**
+
+Commit `8ed1cb7` added Form 4, an armillary exploration (the caged core
+keeps its sphere and loses its cage for three rings). That work stays in
+the tree. It is not this choice.
+
+### Open questions
+
+- How much of the armillary rings should sit on the wand? H1 has only a
+  slim collar. A small ring guard around the iris would add more of that
+  direction without leaving the barrel.
+- When the shutter closes, should the sleeve cover the lattice window as
+  well as the iris, leaving only the hum as the tell that the core is
+  still powered?
+- Should the three glyphs be a learnable alphabet for Hooded, Working and
+  Open, or only decoration? Learnable would give a colour-independent cue.
+- A wand wants a stowed pose. `docs/THE-LANTERN.md` already has a chest
+  harness and a service mount on the handling-upgrade shelf. Whether a
+  belt or chest carry is designed now is still open.

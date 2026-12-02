@@ -81,6 +81,18 @@ What it keeps from the earlier reasoning:
   building is not. That separation is what lets a flicker mean something when
   we want one — which is exactly what Chris reserved it for below.
 
+### The housing — Chris, 2026-12-01
+
+The issued instrument's shape is now chosen. **The Inspection Wand (H1)** is
+a short sealed-cell barrel, about 28 cm, held like a flashlight: a mechanical
+iris as the Hooded / Working / Open dial, a sealed glass cube in a mid-barrel
+lattice window that faces the child, a three-glyph wheel, and a slim ring
+collar. The cube's glow is how the carrier sees that the lantern is lit when
+the iris points down or away; it is cosmetic and is not a `LLKLightField`
+source. 2700 K amber, no verbatim fraternal emblems (`PREMISE.md`). The look
+is recorded in `docs/LANTERN-LOOKDEV.md` and `DECISIONS.md` row 104. It is
+not yet built.
+
 **The one logic question it opens, and it is small:** if the cell is charged at
 Lanternhold, what charges Lanternhold? The grid has been dead since the first
 flood. Three answers that all work and one that does not: the hall has its own
