@@ -218,6 +218,59 @@ In engine, Open should keep a thin ring of retracted blades so the head
 does not look like a different object. Perception reads the authored
 level, never a flicker (row 94).
 
+### Built, 2026-12-01 — what the engine actually has
+
+`llk.Lantern.Form 5`, commit `e28e924`. Engine primitives, like every housing
+before it, and still explicitly a placeholder for authored art.
+
+`llk.Lantern.Iris 0|1|2` builds all three dial openings and shows one, because
+the only way to see Hooded against Open is to put them beside each other. It
+moves no reach, no cone and no detectability - a picture of the dial, not the
+dial. `llk.Lantern.Pose <degrees>` turns the mock assembly for a still: **a
+wand is the first housing that cannot photograph itself**, because it points
+where the beam goes, so a first-person still is a barrel receding end-on with
+its iris facing away. The pose turns the mocks alone, never `LanternBob`
+(which carries the light) and never `LanternAnchor`.
+
+Three places the build is behind the concept, and they are the next pass, not
+decisions:
+
+- **The iris does not read as an iris.** The concept's head is a spiral of
+  overlapping brass blades filling the whole face; in engine the blades sit
+  behind a head ring that silhouettes them, so what reads is the aperture
+  changing size rather than a mechanism opening. The head ring has to lose
+  diameter, or the blades have to come forward of it.
+- **Open has no bowl.** The concept's Open shows a deep amber reflector
+  behind the retracted blades. In engine it is a flat bright disc. The note
+  above - keep a thin ring of retracted blades so the head does not look like
+  a different object - is satisfied; the reflector is not built.
+- **The glyph wheel is a plain medallion.** The concept's exploded view makes
+  it a spoked disc with the glyphs on its face. In engine it is a disc with
+  three emissive slots, on the flank where a thumb reaches it rather than on
+  the pommel, which is the one placement the concept pass explicitly rejected.
+
+### Three things worth checking in this document
+
+- **`data/lantern.json` does not author 2700 K.** It authors
+  `warmColor` as linear RGB 1.0 / 0.82 / 0.56, and `ULLKLanternLightComponent`
+  sets that colour rather than a temperature. By eye that sits nearer
+  3400-3600 K than 2700 K - noticeably less warm than this document says, and
+  less warm than the 2026-10-31 rigs, which really did use Use Temperature at
+  2700 K. Either the data moves or the description does; it is Chris's number
+  either way (`DECISIONS.md` row 55).
+- **"Row 94" is ambiguous**, because `DECISIONS.md` has two rows numbered 94:
+  the lantern's dial and sputter, and the chapter's exit through the building's
+  own logistics. Both are PROPOSED. The citation above means the first. The
+  duplicate is a ledger defect and is left for Chris rather than renumbered
+  here, since locked rows elsewhere cite by number.
+- **The sputter is no longer "a faint breathing".** Commit `30c3b26` took
+  `DepthAtFullCharge` from 0.04 to 0.14 and added `CoolingAtFullDip` 0.35, so a
+  full lantern now visibly dips and reddens. That is what this section's ember
+  tell describes, so the two agree - but `THE-LANTERN.md` still says the
+  lantern is **"still steady"** and reserves a flicker for when it means
+  something. Those two sentences cannot both be true, and the conflict is
+  named here rather than quietly resolved.
+
 ### Shutter and sputter
 
 The shutter is a **separate sleeve**, as `docs/THE-LANTERN.md` requires:

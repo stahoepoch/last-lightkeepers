@@ -1003,9 +1003,14 @@ source; it exists so the carrier can see that the lantern is lit when the
 iris points down or away, which is the finding in commit `d81030d`. 2700 K
 amber. No verbatim fraternal emblems (`PREMISE.md`).
 
-This is a look decision, not a built mesh. It maps onto existing
-`llk.Lantern.Form` 1, the lens head. Commit `8ed1cb7`'s Form 4 armillary
-stays in the tree as an exploration; it is not this choice.
+This was a look decision, not a built mesh, when it was written. **It is
+built now**: `llk.Lantern.Form 5`, commit `e28e924`, with
+`llk.Lantern.Iris 0|1|2` showing the three dial openings side by side. It did
+not map onto Form 1, the lens head, in the end - Form 1 is a turned barrel
+with a hidden core and a window band, and the wand's cell is a cube in a
+lattice that faces the child, which is a different object rather than a
+dressed one. Form 1 stays as the exploration it was, as does commit
+`8ed1cb7`'s Form 4 armillary; neither is this choice.
 
 The full description, the authored dial numbers from `data/lantern.json`,
 and the open questions (how much ring, whether the shutter covers the
