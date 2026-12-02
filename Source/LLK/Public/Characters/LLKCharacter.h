@@ -740,6 +740,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
 	TArray<int32> LanternMockForms;
 
+	/** Which dial state each mock part belongs to, or -1 for all of them. */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TArray<int32> LanternMockIris;
+
 	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
 	TArray<TObjectPtr<UStaticMeshComponent>> LanternMockGlass;
 
@@ -760,6 +764,23 @@ protected:
 
 	/** The form last applied, so a per-frame check costs one integer compare. */
 	int32 AppliedLanternForm = -1;
+
+	/** The iris opening last applied, for the same reason. */
+	int32 AppliedLanternIris = -1;
+
+	/** The display pose last applied, in degrees of yaw. */
+	float AppliedLanternPose = 0.f;
+
+	/**
+	 * The node the mocked housings hang from.
+	 *
+	 * Its own node rather than `LanternBob`, so `llk.Lantern.Pose` can turn a
+	 * wand across the view for a still without turning the light that lives
+	 * on the bob - and nowhere near `LanternAnchor`, which is the only
+	 * position the light field reads.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<USceneComponent> LanternMockRoot;
 
 	/**
 	 * The order's mark, projected through the lantern by `llk.Lantern.Sigil`.

@@ -73,6 +73,43 @@ namespace
 		ECVF_Default);
 
 	/**
+	 * Turn the mocked housing across the view so a still can see it.
+	 *
+	 * **A wand is the first housing that cannot be photographed as carried.**
+	 * The hanging lamps all presented their side to the eye; a wand points
+	 * where the beam goes, so a first-person still shows a barrel receding
+	 * end-on with its iris at the far end, facing away. That is exactly right
+	 * in play and useless for choosing a shape.
+	 *
+	 * So this yaws the mock assembly alone - not `LanternBob`, which carries
+	 * the light, and never `LanternAnchor`, which carries the gameplay. The
+	 * same class of tool as `llk.Lantern.FlameTime`: the camera this project
+	 * has cannot otherwise see the thing being judged.
+	 */
+	TAutoConsoleVariable<float> CVarLLKLanternPose(
+		TEXT("llk.Lantern.Pose"),
+		0.f,
+		TEXT("Yaws the mocked housing by this many degrees, for photographing it. ")
+		TEXT("Try 70. Moves no light and no gameplay node; 0 is as carried."),
+		ECVF_Cheat);
+
+	/**
+	 * Which way the wand's iris is open: 0 Hooded, 1 Working, 2 Open.
+	 *
+	 * The authored levels in `data/lantern.json` are 8 studs / 80 degrees,
+	 * 20 / 130 and 30 / 170, and on a wand they are three openings of a
+	 * mechanical iris. This shows one of the three; it changes no reach, no
+	 * cone and no detectability, so it is a picture of the dial rather than
+	 * the dial.
+	 */
+	TAutoConsoleVariable<int32> CVarLLKLanternIris(
+		TEXT("llk.Lantern.Iris"),
+		1,
+		TEXT("The wand's iris opening: 0 Hooded, 1 Working, 2 Open. Cosmetic - ")
+		TEXT("it does not move reach, cone or detectability."),
+		ECVF_Cheat);
+
+	/**
 	 * Throw the order's mark instead of a plain pool.
 	 *
 	 * **The *Present* verb is a sign, and a light function is a gobo.**
@@ -120,7 +157,8 @@ namespace
 		TEXT("llk.Lantern.Form"),
 		0,
 		TEXT("Which lantern housing to show: 0 the current lamp, 1 lens head, ")
-		TEXT("2 louvred slab, 3 caged core, 4 armillary. For choosing one; the ")
+		TEXT("2 louvred slab, 3 caged core, 4 armillary, 5 inspection wand. ")
+		TEXT("For choosing one; the ")
 		TEXT("ones that lose are going to be deleted."),
 		ECVF_Cheat);
 
@@ -722,8 +760,16 @@ ALLKCharacter::ALLKCharacter()
 	// Switch with `llk.Lantern.Form 1|2|3`; 0 is the lamp above.
 	struct FLanternMockPart
 	{
-		/** 1 Lens head, 2 Louvred slab, 3 Caged core. */
+		/** 1 Lens head, 2 Louvred slab, 3 Caged core, 4 Armillary, 5 Wand. */
 		int32 Form;
+		/**
+		 * Which dial state this part belongs to, or -1 for all of them.
+		 *
+		 * The wand's hood is a mechanical iris and the three authored levels
+		 * are three openings, so the only way to SEE Hooded against Open is
+		 * to build all three and show one. `llk.Lantern.Iris 0|1|2`.
+		 */
+		int32 Iris;
 		const TCHAR* Name;
 		ELanternShape Shape;
 		FVector CentreCm;
@@ -735,6 +781,15 @@ ALLKCharacter::ALLKCharacter()
 		float EmissiveScale;
 	};
 
+	// **Created BEFORE the parts that attach to it**, which is not a style
+	// point: `SetupAttachment(nullptr)` does not fail, it leaves the piece
+	// unparented, and an unparented mock renders nowhere near the keeper.
+	// Two stills were spent on a framing problem that was this.
+	// The mocks hang off their own node so a display pose can turn them
+	// without turning the light, which lives on the bob.
+	LanternMockRoot = CreateDefaultSubobject<USceneComponent>(TEXT("LanternMockRoot"));
+	LanternMockRoot->SetupAttachment(LanternBob);
+
 	static const FLanternMockPart MockParts[] = {
 		// ---- 1. The lens head ------------------------------------------
 		//
@@ -745,16 +800,16 @@ ALLKCharacter::ALLKCharacter()
 		// above it is the shutter, drawn retracted. Two verbs, two separate
 		// mechanisms, which is what the doc means when it insists the verbs
 		// are non-redundant.
-		{1, TEXT("A_GripL"),   ELanternShape::Cube,     FVector(0.f, -3.2f, 12.6f), FVector(0.9f, 0.9f, 4.4f),  FRotator::ZeroRotator,        false, 0.f},
-		{1, TEXT("A_GripR"),   ELanternShape::Cube,     FVector(0.f,  3.2f, 12.6f), FVector(0.9f, 0.9f, 4.4f),  FRotator::ZeroRotator,        false, 0.f},
-		{1, TEXT("A_GripBar"), ELanternShape::Cube,     FVector(0.f,  0.0f, 15.0f), FVector(0.9f, 7.3f, 0.9f),  FRotator::ZeroRotator,        false, 0.f},
-		{1, TEXT("A_Cap"),     ELanternShape::Cylinder, FVector(0.f,  0.0f, 10.0f), FVector(6.2f, 6.2f, 1.6f),  FRotator::ZeroRotator,        true,  0.f},
-		{1, TEXT("A_Cell"),    ELanternShape::Cylinder, FVector(0.f,  0.0f,  4.8f), FVector(7.2f, 7.2f, 9.0f),  FRotator::ZeroRotator,        true,  0.f},
-		{1, TEXT("A_Band0"),   ELanternShape::Cylinder, FVector(0.f,  0.0f,  7.0f), FVector(7.9f, 7.9f, 0.9f),  FRotator::ZeroRotator,        true,  0.f},
-		{1, TEXT("A_Band1"),   ELanternShape::Cylinder, FVector(0.f,  0.0f,  2.6f), FVector(7.9f, 7.9f, 0.9f),  FRotator::ZeroRotator,        true,  0.f},
-		{1, TEXT("A_Neck"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -0.6f), FVector(5.6f, 5.6f, 1.8f),  FRotator::ZeroRotator,        true,  0.f},
-		{1, TEXT("A_Sleeve"),  ELanternShape::Cylinder, FVector(0.f,  0.0f, -2.2f), FVector(11.2f, 11.2f, 2.4f), FRotator::ZeroRotator,       true,  0.f},
-		{1, TEXT("A_Head"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -3.9f), FVector(10.4f, 10.4f, 2.6f), FRotator::ZeroRotator,       true,  0.f},
+		{1, -1, TEXT("A_GripL"),   ELanternShape::Cube,     FVector(0.f, -3.2f, 12.6f), FVector(0.9f, 0.9f, 4.4f),  FRotator::ZeroRotator,        false, 0.f},
+		{1, -1, TEXT("A_GripR"),   ELanternShape::Cube,     FVector(0.f,  3.2f, 12.6f), FVector(0.9f, 0.9f, 4.4f),  FRotator::ZeroRotator,        false, 0.f},
+		{1, -1, TEXT("A_GripBar"), ELanternShape::Cube,     FVector(0.f,  0.0f, 15.0f), FVector(0.9f, 7.3f, 0.9f),  FRotator::ZeroRotator,        false, 0.f},
+		{1, -1, TEXT("A_Cap"),     ELanternShape::Cylinder, FVector(0.f,  0.0f, 10.0f), FVector(6.2f, 6.2f, 1.6f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, -1, TEXT("A_Cell"),    ELanternShape::Cylinder, FVector(0.f,  0.0f,  4.8f), FVector(7.2f, 7.2f, 9.0f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, -1, TEXT("A_Band0"),   ELanternShape::Cylinder, FVector(0.f,  0.0f,  7.0f), FVector(7.9f, 7.9f, 0.9f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, -1, TEXT("A_Band1"),   ELanternShape::Cylinder, FVector(0.f,  0.0f,  2.6f), FVector(7.9f, 7.9f, 0.9f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, -1, TEXT("A_Neck"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -0.6f), FVector(5.6f, 5.6f, 1.8f),  FRotator::ZeroRotator,        true,  0.f},
+		{1, -1, TEXT("A_Sleeve"),  ELanternShape::Cylinder, FVector(0.f,  0.0f, -2.2f), FVector(11.2f, 11.2f, 2.4f), FRotator::ZeroRotator,       true,  0.f},
+		{1, -1, TEXT("A_Head"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -3.9f), FVector(10.4f, 10.4f, 2.6f), FRotator::ZeroRotator,       true,  0.f},
 		// **The window band, and the finding that put it there.** 2026-12-01.
 		// The first still of this housing was a black stick: a sealed emitter
 		// aimed at the floor is invisible from the eye that carries it, so
@@ -764,20 +819,20 @@ ALLKCharacter::ALLKCharacter()
 		// light. A real inspection lamp answers it the same way: the lens
 		// sits proud of its housing and the head carries a window band, so
 		// the source is legible from the side without aiming it at an eye.
-		{1, TEXT("A_Window"),  ELanternShape::Cylinder, FVector(0.f,  0.0f, -4.4f), FVector(10.6f, 10.6f, 1.9f), FRotator::ZeroRotator,       false, 0.55f},
-		{1, TEXT("A_Seam"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -3.1f), FVector(11.3f, 11.3f, 0.5f), FRotator::ZeroRotator,       false, 0.90f},
-		{1, TEXT("A_Lens"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -6.6f), FVector(9.2f, 9.2f, 1.6f),  FRotator::ZeroRotator,        false, 1.00f},
-		{1, TEXT("A_Pupil"),   ELanternShape::Cylinder, FVector(0.f,  0.0f, -7.0f), FVector(5.4f, 5.4f, 1.4f),  FRotator::ZeroRotator,        false, 2.20f},
+		{1, -1, TEXT("A_Window"),  ELanternShape::Cylinder, FVector(0.f,  0.0f, -4.4f), FVector(10.6f, 10.6f, 1.9f), FRotator::ZeroRotator,       false, 0.55f},
+		{1, -1, TEXT("A_Seam"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -3.1f), FVector(11.3f, 11.3f, 0.5f), FRotator::ZeroRotator,       false, 0.90f},
+		{1, -1, TEXT("A_Lens"),    ELanternShape::Cylinder, FVector(0.f,  0.0f, -6.6f), FVector(9.2f, 9.2f, 1.6f),  FRotator::ZeroRotator,        false, 1.00f},
+		{1, -1, TEXT("A_Pupil"),   ELanternShape::Cylinder, FVector(0.f,  0.0f, -7.0f), FVector(5.4f, 5.4f, 1.4f),  FRotator::ZeroRotator,        false, 2.20f},
 		// The iris, eight blades on a circle, each turned off its own radius
 		// so they read as overlapping rather than as a sunburst of spokes.
-		{1, TEXT("A_Iris0"), ELanternShape::Cube, FVector( 3.90f,  0.00f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f,  62.f, 0.f), true, 0.f},
-		{1, TEXT("A_Iris1"), ELanternShape::Cube, FVector( 2.76f,  2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 107.f, 0.f), true, 0.f},
-		{1, TEXT("A_Iris2"), ELanternShape::Cube, FVector( 0.00f,  3.90f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 152.f, 0.f), true, 0.f},
-		{1, TEXT("A_Iris3"), ELanternShape::Cube, FVector(-2.76f,  2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 197.f, 0.f), true, 0.f},
-		{1, TEXT("A_Iris4"), ELanternShape::Cube, FVector(-3.90f,  0.00f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 242.f, 0.f), true, 0.f},
-		{1, TEXT("A_Iris5"), ELanternShape::Cube, FVector(-2.76f, -2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 287.f, 0.f), true, 0.f},
-		{1, TEXT("A_Iris6"), ELanternShape::Cube, FVector( 0.00f, -3.90f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 332.f, 0.f), true, 0.f},
-		{1, TEXT("A_Iris7"), ELanternShape::Cube, FVector( 2.76f, -2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f,  17.f, 0.f), true, 0.f},
+		{1, -1, TEXT("A_Iris0"), ELanternShape::Cube, FVector( 3.90f,  0.00f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f,  62.f, 0.f), true, 0.f},
+		{1, -1, TEXT("A_Iris1"), ELanternShape::Cube, FVector( 2.76f,  2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 107.f, 0.f), true, 0.f},
+		{1, -1, TEXT("A_Iris2"), ELanternShape::Cube, FVector( 0.00f,  3.90f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 152.f, 0.f), true, 0.f},
+		{1, -1, TEXT("A_Iris3"), ELanternShape::Cube, FVector(-2.76f,  2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 197.f, 0.f), true, 0.f},
+		{1, -1, TEXT("A_Iris4"), ELanternShape::Cube, FVector(-3.90f,  0.00f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 242.f, 0.f), true, 0.f},
+		{1, -1, TEXT("A_Iris5"), ELanternShape::Cube, FVector(-2.76f, -2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 287.f, 0.f), true, 0.f},
+		{1, -1, TEXT("A_Iris6"), ELanternShape::Cube, FVector( 0.00f, -3.90f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f, 332.f, 0.f), true, 0.f},
+		{1, -1, TEXT("A_Iris7"), ELanternShape::Cube, FVector( 2.76f, -2.76f, -5.7f), FVector(3.4f, 0.55f, 0.55f), FRotator(0.f,  17.f, 0.f), true, 0.f},
 
 		// ---- 2. The louvred slab ---------------------------------------
 		//
@@ -788,29 +843,29 @@ ALLKCharacter::ALLKCharacter()
 		// that was worth keeping - now for a functional reason instead of a
 		// decorative one. Its weakness is honest: one mechanism serving two
 		// verbs the doc wants kept distinct.
-		{2, TEXT("B_GripL"),   ELanternShape::Cube,     FVector(0.f, -3.0f, 13.0f), FVector(0.9f, 0.9f, 4.0f),  FRotator::ZeroRotator, false, 0.f},
-		{2, TEXT("B_GripR"),   ELanternShape::Cube,     FVector(0.f,  3.0f, 13.0f), FVector(0.9f, 0.9f, 4.0f),  FRotator::ZeroRotator, false, 0.f},
-		{2, TEXT("B_GripBar"), ELanternShape::Cube,     FVector(0.f,  0.0f, 15.2f), FVector(0.9f, 6.9f, 0.9f),  FRotator::ZeroRotator, false, 0.f},
-		{2, TEXT("B_Cell"),    ELanternShape::Cube,     FVector(0.f,  0.0f,  9.2f), FVector(6.4f, 4.6f, 3.4f),  FRotator::ZeroRotator, true,  0.f},
-		{2, TEXT("B_Body"),    ELanternShape::Cube,     FVector(0.f,  0.0f,  1.6f), FVector(10.4f, 5.4f, 11.2f), FRotator::ZeroRotator, true, 0.f},
-		{2, TEXT("B_CheekL"),  ELanternShape::Cube,     FVector(-4.9f, 0.0f, -5.6f), FVector(0.8f, 5.4f, 4.4f),  FRotator::ZeroRotator, true,  0.f},
-		{2, TEXT("B_CheekR"),  ELanternShape::Cube,     FVector( 4.9f, 0.0f, -5.6f), FVector(0.8f, 5.4f, 4.4f),  FRotator::ZeroRotator, true,  0.f},
+		{2, -1, TEXT("B_GripL"),   ELanternShape::Cube,     FVector(0.f, -3.0f, 13.0f), FVector(0.9f, 0.9f, 4.0f),  FRotator::ZeroRotator, false, 0.f},
+		{2, -1, TEXT("B_GripR"),   ELanternShape::Cube,     FVector(0.f,  3.0f, 13.0f), FVector(0.9f, 0.9f, 4.0f),  FRotator::ZeroRotator, false, 0.f},
+		{2, -1, TEXT("B_GripBar"), ELanternShape::Cube,     FVector(0.f,  0.0f, 15.2f), FVector(0.9f, 6.9f, 0.9f),  FRotator::ZeroRotator, false, 0.f},
+		{2, -1, TEXT("B_Cell"),    ELanternShape::Cube,     FVector(0.f,  0.0f,  9.2f), FVector(6.4f, 4.6f, 3.4f),  FRotator::ZeroRotator, true,  0.f},
+		{2, -1, TEXT("B_Body"),    ELanternShape::Cube,     FVector(0.f,  0.0f,  1.6f), FVector(10.4f, 5.4f, 11.2f), FRotator::ZeroRotator, true, 0.f},
+		{2, -1, TEXT("B_CheekL"),  ELanternShape::Cube,     FVector(-4.9f, 0.0f, -5.6f), FVector(0.8f, 5.4f, 4.4f),  FRotator::ZeroRotator, true,  0.f},
+		{2, -1, TEXT("B_CheekR"),  ELanternShape::Cube,     FVector( 4.9f, 0.0f, -5.6f), FVector(0.8f, 5.4f, 4.4f),  FRotator::ZeroRotator, true,  0.f},
 		// The same window band as the lens head, for the same reason: the
 		// first still of this slab was a black rectangle with one orange
 		// sliver leaking out of it, which is less legible than the oil lamp
 		// it is meant to replace. A seam of light around the housing is what
 		// says "this is lit" from any side.
-		{2, TEXT("B_Seam"),    ELanternShape::Cube,     FVector(0.f,  0.0f, -3.2f), FVector(10.6f, 5.6f, 0.6f), FRotator::ZeroRotator, false, 0.75f},
-		{2, TEXT("B_Window"),  ELanternShape::Cube,     FVector(0.f,  0.0f, -4.4f), FVector(10.2f, 5.2f, 1.8f), FRotator::ZeroRotator, false, 0.45f},
-		{2, TEXT("B_Panel"),   ELanternShape::Cube,     FVector(0.f,  0.0f, -5.4f), FVector(9.2f, 4.4f, 1.1f),  FRotator::ZeroRotator, false, 1.00f},
-		{2, TEXT("B_PanelHot"),ELanternShape::Cube,     FVector(0.f,  0.0f, -5.7f), FVector(6.8f, 2.8f, 0.9f),  FRotator::ZeroRotator, false, 2.10f},
+		{2, -1, TEXT("B_Seam"),    ELanternShape::Cube,     FVector(0.f,  0.0f, -3.2f), FVector(10.6f, 5.6f, 0.6f), FRotator::ZeroRotator, false, 0.75f},
+		{2, -1, TEXT("B_Window"),  ELanternShape::Cube,     FVector(0.f,  0.0f, -4.4f), FVector(10.2f, 5.2f, 1.8f), FRotator::ZeroRotator, false, 0.45f},
+		{2, -1, TEXT("B_Panel"),   ELanternShape::Cube,     FVector(0.f,  0.0f, -5.4f), FVector(9.2f, 4.4f, 1.1f),  FRotator::ZeroRotator, false, 1.00f},
+		{2, -1, TEXT("B_PanelHot"),ELanternShape::Cube,     FVector(0.f,  0.0f, -5.7f), FVector(6.8f, 2.8f, 0.9f),  FRotator::ZeroRotator, false, 2.10f},
 		// Five fins, pitched so they shade the panel from the side a keeper
 		// is NOT standing in. Working is a little under half closed.
-		{2, TEXT("B_Fin0"), ELanternShape::Cube, FVector(0.f, -1.80f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
-		{2, TEXT("B_Fin1"), ELanternShape::Cube, FVector(0.f, -0.90f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
-		{2, TEXT("B_Fin2"), ELanternShape::Cube, FVector(0.f,  0.00f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
-		{2, TEXT("B_Fin3"), ELanternShape::Cube, FVector(0.f,  0.90f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
-		{2, TEXT("B_Fin4"), ELanternShape::Cube, FVector(0.f,  1.80f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+		{2, -1, TEXT("B_Fin0"), ELanternShape::Cube, FVector(0.f, -1.80f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+		{2, -1, TEXT("B_Fin1"), ELanternShape::Cube, FVector(0.f, -0.90f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+		{2, -1, TEXT("B_Fin2"), ELanternShape::Cube, FVector(0.f,  0.00f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+		{2, -1, TEXT("B_Fin3"), ELanternShape::Cube, FVector(0.f,  0.90f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
+		{2, -1, TEXT("B_Fin4"), ELanternShape::Cube, FVector(0.f,  1.80f, -7.1f), FVector(9.6f, 2.2f, 0.5f), FRotator(0.f, 0.f, 38.f), true, 0.f},
 
 		// ---- 3. The caged core -----------------------------------------
 		//
@@ -822,28 +877,28 @@ ALLKCharacter::ALLKCharacter()
 		// legible on the object itself rather than on a HUD. The shutter
 		// spins the shade closed into a shell; the sphere is still lit inside
 		// it, and still audible.
-		{3, TEXT("C_Bail0"), ELanternShape::Cube, FVector(0.f, -5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  18.1f), false, 0.f},
-		{3, TEXT("C_Bail1"), ELanternShape::Cube, FVector(0.f, -3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  42.1f), false, 0.f},
-		{3, TEXT("C_Bail2"), ELanternShape::Cube, FVector(0.f, -2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  66.0f), false, 0.f},
-		{3, TEXT("C_Bail3"), ELanternShape::Cube, FVector(0.f,  0.000f, 15.5f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  90.0f), false, 0.f},
-		{3, TEXT("C_Bail4"), ELanternShape::Cube, FVector(0.f,  2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f, 114.0f), false, 0.f},
-		{3, TEXT("C_Bail5"), ELanternShape::Cube, FVector(0.f,  3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f, 137.9f), false, 0.f},
-		{3, TEXT("C_Bail6"), ELanternShape::Cube, FVector(0.f,  5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f, 161.9f), false, 0.f},
-		{3, TEXT("C_Cell"),     ELanternShape::Cylinder, FVector(0.f, 0.f,  9.4f), FVector(5.6f, 5.6f, 3.8f),  FRotator::ZeroRotator, true,  0.f},
-		{3, TEXT("C_Shade"),    ELanternShape::Cone,     FVector(0.f, 0.f,  4.8f), FVector(12.4f, 12.4f, 5.4f), FRotator::ZeroRotator, true, 0.f},
-		{3, TEXT("C_ShadeRim"), ELanternShape::Cylinder, FVector(0.f, 0.f,  2.2f), FVector(12.6f, 12.6f, 0.9f), FRotator::ZeroRotator, true, 0.f},
-		{3, TEXT("C_GuardNE"),  ELanternShape::Cube,     FVector( 3.6f,  3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
-		{3, TEXT("C_GuardNW"),  ELanternShape::Cube,     FVector(-3.6f,  3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
-		{3, TEXT("C_GuardSE"),  ELanternShape::Cube,     FVector( 3.6f, -3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
-		{3, TEXT("C_GuardSW"),  ELanternShape::Cube,     FVector(-3.6f, -3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
+		{3, -1, TEXT("C_Bail0"), ELanternShape::Cube, FVector(0.f, -5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  18.1f), false, 0.f},
+		{3, -1, TEXT("C_Bail1"), ELanternShape::Cube, FVector(0.f, -3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  42.1f), false, 0.f},
+		{3, -1, TEXT("C_Bail2"), ELanternShape::Cube, FVector(0.f, -2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  66.0f), false, 0.f},
+		{3, -1, TEXT("C_Bail3"), ELanternShape::Cube, FVector(0.f,  0.000f, 15.5f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f,  90.0f), false, 0.f},
+		{3, -1, TEXT("C_Bail4"), ELanternShape::Cube, FVector(0.f,  2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f, 114.0f), false, 0.f},
+		{3, -1, TEXT("C_Bail5"), ELanternShape::Cube, FVector(0.f,  3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f, 137.9f), false, 0.f},
+		{3, -1, TEXT("C_Bail6"), ELanternShape::Cube, FVector(0.f,  5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f),  FRotator(0.f, 0.f, 161.9f), false, 0.f},
+		{3, -1, TEXT("C_Cell"),     ELanternShape::Cylinder, FVector(0.f, 0.f,  9.4f), FVector(5.6f, 5.6f, 3.8f),  FRotator::ZeroRotator, true,  0.f},
+		{3, -1, TEXT("C_Shade"),    ELanternShape::Cone,     FVector(0.f, 0.f,  4.8f), FVector(12.4f, 12.4f, 5.4f), FRotator::ZeroRotator, true, 0.f},
+		{3, -1, TEXT("C_ShadeRim"), ELanternShape::Cylinder, FVector(0.f, 0.f,  2.2f), FVector(12.6f, 12.6f, 0.9f), FRotator::ZeroRotator, true, 0.f},
+		{3, -1, TEXT("C_GuardNE"),  ELanternShape::Cube,     FVector( 3.6f,  3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
+		{3, -1, TEXT("C_GuardNW"),  ELanternShape::Cube,     FVector(-3.6f,  3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
+		{3, -1, TEXT("C_GuardSE"),  ELanternShape::Cube,     FVector( 3.6f, -3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
+		{3, -1, TEXT("C_GuardSW"),  ELanternShape::Cube,     FVector(-3.6f, -3.6f, -2.6f), FVector(0.8f, 0.8f, 10.2f), FRotator::ZeroRotator, true, 0.f},
 		// The cradle is a ring and is NOT a blocker, for the reason the
 		// hurricane lamp's font is not: a solid disc under the emitter stamps
 		// a hard black circle on the floor at the keeper's feet, and the pool
 		// landing in front of him is the whole reason light is pitched down.
-		{3, TEXT("C_Cradle"),   ELanternShape::Cylinder, FVector(0.f, 0.f, -7.8f), FVector(9.8f, 9.8f, 1.8f),  FRotator::ZeroRotator, false, 0.f},
-		{3, TEXT("C_Halo"),     ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(8.6f, 8.6f, 8.6f),  FRotator::ZeroRotator, false, 0.35f},
-		{3, TEXT("C_Core"),     ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(6.0f, 6.0f, 6.0f),  FRotator::ZeroRotator, false, 1.10f},
-		{3, TEXT("C_CoreHot"),  ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(3.4f, 3.4f, 3.4f),  FRotator::ZeroRotator, false, 2.40f},
+		{3, -1, TEXT("C_Cradle"),   ELanternShape::Cylinder, FVector(0.f, 0.f, -7.8f), FVector(9.8f, 9.8f, 1.8f),  FRotator::ZeroRotator, false, 0.f},
+		{3, -1, TEXT("C_Halo"),     ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(8.6f, 8.6f, 8.6f),  FRotator::ZeroRotator, false, 0.35f},
+		{3, -1, TEXT("C_Core"),     ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(6.0f, 6.0f, 6.0f),  FRotator::ZeroRotator, false, 1.10f},
+		{3, -1, TEXT("C_CoreHot"),  ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(3.4f, 3.4f, 3.4f),  FRotator::ZeroRotator, false, 2.40f},
 		// ---- 4. The armillary ------------------------------------------
 		//
 		// **The order is a lodge, and nobody had written that down.**
@@ -873,75 +928,155 @@ ALLKCharacter::ALLKCharacter()
 		//
 		// Drawn here fixed, in Working. The gimbal is motion and the ring
 		// aperture is a mechanism; neither is built until Chris picks this.
-		{4, TEXT("D_Bail0"), ELanternShape::Cube, FVector(0.f, -5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  18.1f), false, 0.f},
-		{4, TEXT("D_Bail1"), ELanternShape::Cube, FVector(0.f, -3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  42.1f), false, 0.f},
-		{4, TEXT("D_Bail2"), ELanternShape::Cube, FVector(0.f, -2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  66.0f), false, 0.f},
-		{4, TEXT("D_Bail3"), ELanternShape::Cube, FVector(0.f,  0.000f, 15.5f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  90.0f), false, 0.f},
-		{4, TEXT("D_Bail4"), ELanternShape::Cube, FVector(0.f,  2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f, 114.0f), false, 0.f},
-		{4, TEXT("D_Bail5"), ELanternShape::Cube, FVector(0.f,  3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f, 137.9f), false, 0.f},
-		{4, TEXT("D_Bail6"), ELanternShape::Cube, FVector(0.f,  5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f, 161.9f), false, 0.f},
-		{4, TEXT("D_Cell"),   ELanternShape::Cylinder, FVector(0.f, 0.f,  9.6f), FVector(5.6f, 5.6f, 3.8f),  FRotator::ZeroRotator, true,  0.f},
-		{4, TEXT("D_Yoke"),   ELanternShape::Cube,     FVector(0.f, 0.f,  6.4f), FVector(1.1f, 9.6f, 1.1f),  FRotator::ZeroRotator, true,  0.f},
+		{4, -1, TEXT("D_Bail0"), ELanternShape::Cube, FVector(0.f, -5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  18.1f), false, 0.f},
+		{4, -1, TEXT("D_Bail1"), ELanternShape::Cube, FVector(0.f, -3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  42.1f), false, 0.f},
+		{4, -1, TEXT("D_Bail2"), ELanternShape::Cube, FVector(0.f, -2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  66.0f), false, 0.f},
+		{4, -1, TEXT("D_Bail3"), ELanternShape::Cube, FVector(0.f,  0.000f, 15.5f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  90.0f), false, 0.f},
+		{4, -1, TEXT("D_Bail4"), ELanternShape::Cube, FVector(0.f,  2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f, 114.0f), false, 0.f},
+		{4, -1, TEXT("D_Bail5"), ELanternShape::Cube, FVector(0.f,  3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f, 137.9f), false, 0.f},
+		{4, -1, TEXT("D_Bail6"), ELanternShape::Cube, FVector(0.f,  5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f, 161.9f), false, 0.f},
+		{4, -1, TEXT("D_Cell"),   ELanternShape::Cylinder, FVector(0.f, 0.f,  9.6f), FVector(5.6f, 5.6f, 3.8f),  FRotator::ZeroRotator, true,  0.f},
+		{4, -1, TEXT("D_Yoke"),   ELanternShape::Cube,     FVector(0.f, 0.f,  6.4f), FVector(1.1f, 9.6f, 1.1f),  FRotator::ZeroRotator, true,  0.f},
 		// A shallow cap rather than the caged core's full cone: the rings are
 		// the thing to look at, and a deep shade buries them.
-		{4, TEXT("D_Cap"),    ELanternShape::Cone,     FVector(0.f, 0.f,  4.4f), FVector(9.4f, 9.4f, 2.6f),  FRotator::ZeroRotator, true,  0.f},
-		{4, TEXT("D_Halo"),   ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(8.2f, 8.2f, 8.2f),  FRotator::ZeroRotator, false, 0.30f},
-		{4, TEXT("D_Core"),   ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(5.6f, 5.6f, 5.6f),  FRotator::ZeroRotator, false, 1.10f},
-		{4, TEXT("D_CoreHot"),ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(3.2f, 3.2f, 3.2f),  FRotator::ZeroRotator, false, 2.40f},
-		{4, TEXT("D_Eq0"), ELanternShape::Cube, FVector(  5.800f,   0.000f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq1"), ELanternShape::Cube, FVector(  5.359f,   2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  112.50f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq2"), ELanternShape::Cube, FVector(  4.101f,   4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  135.00f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq3"), ELanternShape::Cube, FVector(  2.220f,   5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  157.50f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq4"), ELanternShape::Cube, FVector(  0.000f,   5.800f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq5"), ELanternShape::Cube, FVector( -2.220f,   5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f, -157.50f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq6"), ELanternShape::Cube, FVector( -4.101f,   4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f, -135.00f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq7"), ELanternShape::Cube, FVector( -5.359f,   2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f, -112.50f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq8"), ELanternShape::Cube, FVector( -5.800f,   0.000f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq9"), ELanternShape::Cube, FVector( -5.359f,  -2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -67.50f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq10"), ELanternShape::Cube, FVector( -4.101f,  -4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -45.00f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq11"), ELanternShape::Cube, FVector( -2.220f,  -5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -22.50f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq12"), ELanternShape::Cube, FVector( -0.000f,  -5.800f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   -0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq13"), ELanternShape::Cube, FVector(  2.220f,  -5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   22.50f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq14"), ELanternShape::Cube, FVector(  4.101f,  -4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   45.00f, 0.f), true , 0.f},
-		{4, TEXT("D_Eq15"), ELanternShape::Cube, FVector(  5.359f,  -2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   67.50f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA0"), ELanternShape::Cube, FVector(  6.600f,   0.000f,  -3.000f), FVector(2.57f, 0.55f, 0.55f), FRotator(  90.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA1"), ELanternShape::Cube, FVector(  6.202f,   0.000f,  -0.743f), FVector(2.57f, 0.55f, 0.55f), FRotator(  70.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA2"), ELanternShape::Cube, FVector(  5.056f,   0.000f,   1.242f), FVector(2.57f, 0.55f, 0.55f), FRotator(  50.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA3"), ELanternShape::Cube, FVector(  3.300f,   0.000f,   2.716f), FVector(2.57f, 0.55f, 0.55f), FRotator(  30.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA4"), ELanternShape::Cube, FVector(  1.146f,   0.000f,   3.500f), FVector(2.57f, 0.55f, 0.55f), FRotator(  10.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA5"), ELanternShape::Cube, FVector( -1.146f,   0.000f,   3.500f), FVector(2.57f, 0.55f, 0.55f), FRotator( -10.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA6"), ELanternShape::Cube, FVector( -3.300f,   0.000f,   2.716f), FVector(2.57f, 0.55f, 0.55f), FRotator( -30.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA7"), ELanternShape::Cube, FVector( -5.056f,   0.000f,   1.242f), FVector(2.57f, 0.55f, 0.55f), FRotator( -50.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA8"), ELanternShape::Cube, FVector( -6.202f,   0.000f,  -0.743f), FVector(2.57f, 0.55f, 0.55f), FRotator( -70.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA9"), ELanternShape::Cube, FVector( -6.600f,   0.000f,  -3.000f), FVector(2.57f, 0.55f, 0.55f), FRotator( -90.00f,  180.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA10"), ELanternShape::Cube, FVector( -6.202f,   0.000f,  -5.257f), FVector(2.57f, 0.55f, 0.55f), FRotator( -70.00f,    0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA11"), ELanternShape::Cube, FVector( -5.056f,   0.000f,  -7.242f), FVector(2.57f, 0.55f, 0.55f), FRotator( -50.00f,    0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA12"), ELanternShape::Cube, FVector( -3.300f,   0.000f,  -8.716f), FVector(2.57f, 0.55f, 0.55f), FRotator( -30.00f,    0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA13"), ELanternShape::Cube, FVector( -1.146f,   0.000f,  -9.500f), FVector(2.57f, 0.55f, 0.55f), FRotator( -10.00f,    0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA14"), ELanternShape::Cube, FVector(  1.146f,   0.000f,  -9.500f), FVector(2.57f, 0.55f, 0.55f), FRotator(  10.00f,    0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA15"), ELanternShape::Cube, FVector(  3.300f,   0.000f,  -8.716f), FVector(2.57f, 0.55f, 0.55f), FRotator(  30.00f,    0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA16"), ELanternShape::Cube, FVector(  5.056f,   0.000f,  -7.242f), FVector(2.57f, 0.55f, 0.55f), FRotator(  50.00f,    0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerA17"), ELanternShape::Cube, FVector(  6.202f,   0.000f,  -5.257f), FVector(2.57f, 0.55f, 0.55f), FRotator(  70.00f,    0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB0"), ELanternShape::Cube, FVector(  0.000f,   7.400f,  -3.000f), FVector(2.59f, 0.55f, 0.55f), FRotator(  90.00f,   -0.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB1"), ELanternShape::Cube, FVector(  0.000f,   7.038f,  -0.713f), FVector(2.59f, 0.55f, 0.55f), FRotator(  72.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB2"), ELanternShape::Cube, FVector(  0.000f,   5.987f,   1.350f), FVector(2.59f, 0.55f, 0.55f), FRotator(  54.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB3"), ELanternShape::Cube, FVector(  0.000f,   4.350f,   2.987f), FVector(2.59f, 0.55f, 0.55f), FRotator(  36.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB4"), ELanternShape::Cube, FVector(  0.000f,   2.287f,   4.038f), FVector(2.59f, 0.55f, 0.55f), FRotator(  18.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB5"), ELanternShape::Cube, FVector(  0.000f,   0.000f,   4.400f), FVector(2.59f, 0.55f, 0.55f), FRotator(   0.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB6"), ELanternShape::Cube, FVector(  0.000f,  -2.287f,   4.038f), FVector(2.59f, 0.55f, 0.55f), FRotator( -18.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB7"), ELanternShape::Cube, FVector(  0.000f,  -4.350f,   2.987f), FVector(2.59f, 0.55f, 0.55f), FRotator( -36.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB8"), ELanternShape::Cube, FVector(  0.000f,  -5.987f,   1.350f), FVector(2.59f, 0.55f, 0.55f), FRotator( -54.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB9"), ELanternShape::Cube, FVector(  0.000f,  -7.038f,  -0.713f), FVector(2.59f, 0.55f, 0.55f), FRotator( -72.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB10"), ELanternShape::Cube, FVector(  0.000f,  -7.400f,  -3.000f), FVector(2.59f, 0.55f, 0.55f), FRotator( -90.00f,  -90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB11"), ELanternShape::Cube, FVector(  0.000f,  -7.038f,  -5.287f), FVector(2.59f, 0.55f, 0.55f), FRotator( -72.00f,   90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB12"), ELanternShape::Cube, FVector(  0.000f,  -5.987f,  -7.350f), FVector(2.59f, 0.55f, 0.55f), FRotator( -54.00f,   90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB13"), ELanternShape::Cube, FVector(  0.000f,  -4.350f,  -8.987f), FVector(2.59f, 0.55f, 0.55f), FRotator( -36.00f,   90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB14"), ELanternShape::Cube, FVector(  0.000f,  -2.287f, -10.038f), FVector(2.59f, 0.55f, 0.55f), FRotator( -18.00f,   90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB15"), ELanternShape::Cube, FVector(  0.000f,  -0.000f, -10.400f), FVector(2.59f, 0.55f, 0.55f), FRotator(  -0.00f,   90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB16"), ELanternShape::Cube, FVector(  0.000f,   2.287f, -10.038f), FVector(2.59f, 0.55f, 0.55f), FRotator(  18.00f,   90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB17"), ELanternShape::Cube, FVector(  0.000f,   4.350f,  -8.987f), FVector(2.59f, 0.55f, 0.55f), FRotator(  36.00f,   90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB18"), ELanternShape::Cube, FVector(  0.000f,   5.987f,  -7.350f), FVector(2.59f, 0.55f, 0.55f), FRotator(  54.00f,   90.00f, 0.f), true , 0.f},
-		{4, TEXT("D_MerB19"), ELanternShape::Cube, FVector(  0.000f,   7.038f,  -5.287f), FVector(2.59f, 0.55f, 0.55f), FRotator(  72.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Cap"),    ELanternShape::Cone,     FVector(0.f, 0.f,  4.4f), FVector(9.4f, 9.4f, 2.6f),  FRotator::ZeroRotator, true,  0.f},
+		{4, -1, TEXT("D_Halo"),   ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(8.2f, 8.2f, 8.2f),  FRotator::ZeroRotator, false, 0.30f},
+		{4, -1, TEXT("D_Core"),   ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(5.6f, 5.6f, 5.6f),  FRotator::ZeroRotator, false, 1.10f},
+		{4, -1, TEXT("D_CoreHot"),ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(3.2f, 3.2f, 3.2f),  FRotator::ZeroRotator, false, 2.40f},
+		{4, -1, TEXT("D_Eq0"), ELanternShape::Cube, FVector(  5.800f,   0.000f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq1"), ELanternShape::Cube, FVector(  5.359f,   2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  112.50f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq2"), ELanternShape::Cube, FVector(  4.101f,   4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  135.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq3"), ELanternShape::Cube, FVector(  2.220f,   5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  157.50f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq4"), ELanternShape::Cube, FVector(  0.000f,   5.800f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq5"), ELanternShape::Cube, FVector( -2.220f,   5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f, -157.50f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq6"), ELanternShape::Cube, FVector( -4.101f,   4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f, -135.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq7"), ELanternShape::Cube, FVector( -5.359f,   2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f, -112.50f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq8"), ELanternShape::Cube, FVector( -5.800f,   0.000f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq9"), ELanternShape::Cube, FVector( -5.359f,  -2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -67.50f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq10"), ELanternShape::Cube, FVector( -4.101f,  -4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -45.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq11"), ELanternShape::Cube, FVector( -2.220f,  -5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -22.50f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq12"), ELanternShape::Cube, FVector( -0.000f,  -5.800f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   -0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq13"), ELanternShape::Cube, FVector(  2.220f,  -5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   22.50f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq14"), ELanternShape::Cube, FVector(  4.101f,  -4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   45.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_Eq15"), ELanternShape::Cube, FVector(  5.359f,  -2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   67.50f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA0"), ELanternShape::Cube, FVector(  6.600f,   0.000f,  -3.000f), FVector(2.57f, 0.55f, 0.55f), FRotator(  90.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA1"), ELanternShape::Cube, FVector(  6.202f,   0.000f,  -0.743f), FVector(2.57f, 0.55f, 0.55f), FRotator(  70.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA2"), ELanternShape::Cube, FVector(  5.056f,   0.000f,   1.242f), FVector(2.57f, 0.55f, 0.55f), FRotator(  50.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA3"), ELanternShape::Cube, FVector(  3.300f,   0.000f,   2.716f), FVector(2.57f, 0.55f, 0.55f), FRotator(  30.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA4"), ELanternShape::Cube, FVector(  1.146f,   0.000f,   3.500f), FVector(2.57f, 0.55f, 0.55f), FRotator(  10.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA5"), ELanternShape::Cube, FVector( -1.146f,   0.000f,   3.500f), FVector(2.57f, 0.55f, 0.55f), FRotator( -10.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA6"), ELanternShape::Cube, FVector( -3.300f,   0.000f,   2.716f), FVector(2.57f, 0.55f, 0.55f), FRotator( -30.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA7"), ELanternShape::Cube, FVector( -5.056f,   0.000f,   1.242f), FVector(2.57f, 0.55f, 0.55f), FRotator( -50.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA8"), ELanternShape::Cube, FVector( -6.202f,   0.000f,  -0.743f), FVector(2.57f, 0.55f, 0.55f), FRotator( -70.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA9"), ELanternShape::Cube, FVector( -6.600f,   0.000f,  -3.000f), FVector(2.57f, 0.55f, 0.55f), FRotator( -90.00f,  180.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA10"), ELanternShape::Cube, FVector( -6.202f,   0.000f,  -5.257f), FVector(2.57f, 0.55f, 0.55f), FRotator( -70.00f,    0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA11"), ELanternShape::Cube, FVector( -5.056f,   0.000f,  -7.242f), FVector(2.57f, 0.55f, 0.55f), FRotator( -50.00f,    0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA12"), ELanternShape::Cube, FVector( -3.300f,   0.000f,  -8.716f), FVector(2.57f, 0.55f, 0.55f), FRotator( -30.00f,    0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA13"), ELanternShape::Cube, FVector( -1.146f,   0.000f,  -9.500f), FVector(2.57f, 0.55f, 0.55f), FRotator( -10.00f,    0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA14"), ELanternShape::Cube, FVector(  1.146f,   0.000f,  -9.500f), FVector(2.57f, 0.55f, 0.55f), FRotator(  10.00f,    0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA15"), ELanternShape::Cube, FVector(  3.300f,   0.000f,  -8.716f), FVector(2.57f, 0.55f, 0.55f), FRotator(  30.00f,    0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA16"), ELanternShape::Cube, FVector(  5.056f,   0.000f,  -7.242f), FVector(2.57f, 0.55f, 0.55f), FRotator(  50.00f,    0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerA17"), ELanternShape::Cube, FVector(  6.202f,   0.000f,  -5.257f), FVector(2.57f, 0.55f, 0.55f), FRotator(  70.00f,    0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB0"), ELanternShape::Cube, FVector(  0.000f,   7.400f,  -3.000f), FVector(2.59f, 0.55f, 0.55f), FRotator(  90.00f,   -0.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB1"), ELanternShape::Cube, FVector(  0.000f,   7.038f,  -0.713f), FVector(2.59f, 0.55f, 0.55f), FRotator(  72.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB2"), ELanternShape::Cube, FVector(  0.000f,   5.987f,   1.350f), FVector(2.59f, 0.55f, 0.55f), FRotator(  54.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB3"), ELanternShape::Cube, FVector(  0.000f,   4.350f,   2.987f), FVector(2.59f, 0.55f, 0.55f), FRotator(  36.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB4"), ELanternShape::Cube, FVector(  0.000f,   2.287f,   4.038f), FVector(2.59f, 0.55f, 0.55f), FRotator(  18.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB5"), ELanternShape::Cube, FVector(  0.000f,   0.000f,   4.400f), FVector(2.59f, 0.55f, 0.55f), FRotator(   0.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB6"), ELanternShape::Cube, FVector(  0.000f,  -2.287f,   4.038f), FVector(2.59f, 0.55f, 0.55f), FRotator( -18.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB7"), ELanternShape::Cube, FVector(  0.000f,  -4.350f,   2.987f), FVector(2.59f, 0.55f, 0.55f), FRotator( -36.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB8"), ELanternShape::Cube, FVector(  0.000f,  -5.987f,   1.350f), FVector(2.59f, 0.55f, 0.55f), FRotator( -54.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB9"), ELanternShape::Cube, FVector(  0.000f,  -7.038f,  -0.713f), FVector(2.59f, 0.55f, 0.55f), FRotator( -72.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB10"), ELanternShape::Cube, FVector(  0.000f,  -7.400f,  -3.000f), FVector(2.59f, 0.55f, 0.55f), FRotator( -90.00f,  -90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB11"), ELanternShape::Cube, FVector(  0.000f,  -7.038f,  -5.287f), FVector(2.59f, 0.55f, 0.55f), FRotator( -72.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB12"), ELanternShape::Cube, FVector(  0.000f,  -5.987f,  -7.350f), FVector(2.59f, 0.55f, 0.55f), FRotator( -54.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB13"), ELanternShape::Cube, FVector(  0.000f,  -4.350f,  -8.987f), FVector(2.59f, 0.55f, 0.55f), FRotator( -36.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB14"), ELanternShape::Cube, FVector(  0.000f,  -2.287f, -10.038f), FVector(2.59f, 0.55f, 0.55f), FRotator( -18.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB15"), ELanternShape::Cube, FVector(  0.000f,  -0.000f, -10.400f), FVector(2.59f, 0.55f, 0.55f), FRotator(  -0.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB16"), ELanternShape::Cube, FVector(  0.000f,   2.287f, -10.038f), FVector(2.59f, 0.55f, 0.55f), FRotator(  18.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB17"), ELanternShape::Cube, FVector(  0.000f,   4.350f,  -8.987f), FVector(2.59f, 0.55f, 0.55f), FRotator(  36.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB18"), ELanternShape::Cube, FVector(  0.000f,   5.987f,  -7.350f), FVector(2.59f, 0.55f, 0.55f), FRotator(  54.00f,   90.00f, 0.f), true , 0.f},
+		{4, -1, TEXT("D_MerB19"), ELanternShape::Cube, FVector(  0.000f,   7.038f,  -5.287f), FVector(2.59f, 0.55f, 0.55f), FRotator(  72.00f,   90.00f, 0.f), true , 0.f},
+		// ---- 5. The inspection wand (H1) -------------------------------
+		//
+		// **Chris's pick, 1 Dec 2026:** *"i like a combination of somehow C, D
+		// and E. mostly the wand with the iris eye."* A short gunmetal barrel
+		// held like a flashlight, about 28 cm in a nine-year-old's fist: a
+		// mechanical iris at the head is the hood, a sealed glass cube in a
+		// riveted lattice is the cell, and a glyph wheel on the flank is the
+		// three detents.
+		//
+		// **It solves the black-stick finding by splitting the source from
+		// the aperture.** d81030d found that an emitter facing only down is
+		// invisible to the eye carrying it. Here the iris shapes the forward
+		// beam and the cube sits in a lattice window that faces the child, so
+		// the keeper can see his own lantern is lit even when the beam points
+		// away - and Hooded still shows a dim cube rather than a dead object.
+		//
+		// Cosmetic, like every housing here. The cube is not a second light:
+		// `LanternAnchor` is still the only position the field reads.
+		{5, -1, TEXT("W_Pommel"), ELanternShape::Cylinder, FVector(-13.400f,   0.000f,  -1.000f), FVector(4.60f, 4.60f, 1.30f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Grip"), ELanternShape::Cylinder, FVector( -9.400f,   0.000f,  -1.000f), FVector(4.20f, 4.20f, 8.00f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Knurl0"), ELanternShape::Cylinder, FVector(-12.000f,   0.000f,  -1.000f), FVector(4.50f, 4.50f, 0.50f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Knurl1"), ELanternShape::Cylinder, FVector(-10.200f,   0.000f,  -1.000f), FVector(4.50f, 4.50f, 0.50f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Knurl2"), ELanternShape::Cylinder, FVector( -8.400f,   0.000f,  -1.000f), FVector(4.50f, 4.50f, 0.50f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Knurl3"), ELanternShape::Cylinder, FVector( -6.600f,   0.000f,  -1.000f), FVector(4.50f, 4.50f, 0.50f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Collar"), ELanternShape::Cylinder, FVector( -5.000f,   0.000f,  -1.000f), FVector(5.20f, 5.20f, 1.10f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Wheel"), ELanternShape::Cylinder, FVector( -2.400f,   2.500f,  -1.000f), FVector(4.40f, 4.40f, 0.90f), FRotator(   0.00f,    0.00f,   90.00f), true , 0.00f},
+		{5, -1, TEXT("W_Glyph0"), ELanternShape::Cube, FVector( -2.400f,   3.050f,   0.350f), FVector(0.45f, 0.45f, 1.25f), FRotator(   0.00f,    0.00f,    0.00f), false, 1.30f},
+		{5, -1, TEXT("W_Glyph1"), ELanternShape::Cube, FVector( -3.569f,   3.050f,  -1.675f), FVector(0.45f, 0.45f, 1.25f), FRotator(   0.00f,    0.00f,  120.00f), false, 1.30f},
+		{5, -1, TEXT("W_Glyph2"), ELanternShape::Cube, FVector( -1.231f,   3.050f,  -1.675f), FVector(0.45f, 0.45f, 1.25f), FRotator(   0.00f,    0.00f,  240.00f), false, 1.30f},
+		{5, -1, TEXT("W_Rail0"), ELanternShape::Cube, FVector(  1.600f,   3.000f,   2.000f), FVector(9.00f, 0.55f, 0.55f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Rail1"), ELanternShape::Cube, FVector(  1.600f,   3.000f,  -4.000f), FVector(9.00f, 0.55f, 0.55f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Rail2"), ELanternShape::Cube, FVector(  1.600f,  -3.000f,   2.000f), FVector(9.00f, 0.55f, 0.55f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Rail3"), ELanternShape::Cube, FVector(  1.600f,  -3.000f,  -4.000f), FVector(9.00f, 0.55f, 0.55f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop0_0"), ELanternShape::Cube, FVector( -2.600f,   3.000f,  -1.000f), FVector(0.55f, 0.50f, 6.00f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop0_1"), ELanternShape::Cube, FVector( -2.600f,  -3.000f,  -1.000f), FVector(0.55f, 0.50f, 6.00f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop0_2"), ELanternShape::Cube, FVector( -2.600f,   0.000f,   2.000f), FVector(0.55f, 6.00f, 0.50f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop0_3"), ELanternShape::Cube, FVector( -2.600f,   0.000f,  -4.000f), FVector(0.55f, 6.00f, 0.50f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop1_0"), ELanternShape::Cube, FVector(  1.600f,   3.000f,  -1.000f), FVector(0.55f, 0.50f, 6.00f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop1_1"), ELanternShape::Cube, FVector(  1.600f,  -3.000f,  -1.000f), FVector(0.55f, 0.50f, 6.00f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop1_2"), ELanternShape::Cube, FVector(  1.600f,   0.000f,   2.000f), FVector(0.55f, 6.00f, 0.50f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop1_3"), ELanternShape::Cube, FVector(  1.600f,   0.000f,  -4.000f), FVector(0.55f, 6.00f, 0.50f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop2_0"), ELanternShape::Cube, FVector(  5.800f,   3.000f,  -1.000f), FVector(0.55f, 0.50f, 6.00f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop2_1"), ELanternShape::Cube, FVector(  5.800f,  -3.000f,  -1.000f), FVector(0.55f, 0.50f, 6.00f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop2_2"), ELanternShape::Cube, FVector(  5.800f,   0.000f,   2.000f), FVector(0.55f, 6.00f, 0.50f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Hoop2_3"), ELanternShape::Cube, FVector(  5.800f,   0.000f,  -4.000f), FVector(0.55f, 6.00f, 0.50f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Cube"), ELanternShape::Cube, FVector(  1.600f,   0.000f,  -1.000f), FVector(4.00f, 4.00f, 4.00f), FRotator(   0.00f,    0.00f,    0.00f), false, 1.15f},
+		{5, -1, TEXT("W_CubeHot"), ELanternShape::Cube, FVector(  1.600f,   0.000f,  -1.000f), FVector(2.20f, 2.20f, 2.20f), FRotator(   0.00f,    0.00f,    0.00f), false, 2.60f},
+		{5, -1, TEXT("W_Sleeve"), ELanternShape::Cylinder, FVector( -3.900f,   0.000f,  -1.000f), FVector(7.00f, 7.00f, 1.80f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Head"), ELanternShape::Cylinder, FVector(  8.000f,   0.000f,  -1.000f), FVector(8.20f, 8.20f, 2.40f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5, -1, TEXT("W_Rim"), ELanternShape::Cylinder, FVector(  9.300f,   0.000f,  -1.000f), FVector(8.80f, 8.80f, 0.70f), FRotator(  90.00f,    0.00f,    0.00f), true , 0.00f},
+		{5,  0, TEXT("W_Blade0_0"), ELanternShape::Cube, FVector(  9.600f,   1.000f,  -1.000f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  142.00f), true , 0.00f},
+		{5,  0, TEXT("W_Blade0_1"), ELanternShape::Cube, FVector(  9.600f,   0.766f,  -0.357f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  182.00f), true , 0.00f},
+		{5,  0, TEXT("W_Blade0_2"), ELanternShape::Cube, FVector(  9.600f,   0.174f,  -0.015f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  222.00f), true , 0.00f},
+		{5,  0, TEXT("W_Blade0_3"), ELanternShape::Cube, FVector(  9.600f,  -0.500f,  -0.134f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  262.00f), true , 0.00f},
+		{5,  0, TEXT("W_Blade0_4"), ELanternShape::Cube, FVector(  9.600f,  -0.940f,  -0.658f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  302.00f), true , 0.00f},
+		{5,  0, TEXT("W_Blade0_5"), ELanternShape::Cube, FVector(  9.600f,  -0.940f,  -1.342f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  342.00f), true , 0.00f},
+		{5,  0, TEXT("W_Blade0_6"), ELanternShape::Cube, FVector(  9.600f,  -0.500f,  -1.866f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  382.00f), true , 0.00f},
+		{5,  0, TEXT("W_Blade0_7"), ELanternShape::Cube, FVector(  9.600f,   0.174f,  -1.985f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  422.00f), true , 0.00f},
+		{5,  0, TEXT("W_Blade0_8"), ELanternShape::Cube, FVector(  9.600f,   0.766f,  -1.643f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  462.00f), true , 0.00f},
+		{5,  0, TEXT("W_Aperture0"), ELanternShape::Cylinder, FVector(  9.900f,   0.000f,  -1.000f), FVector(0.95f, 0.95f, 0.55f), FRotator(  90.00f,    0.00f,    0.00f), false, 1.60f},
+		{5,  1, TEXT("W_Blade1_0"), ELanternShape::Cube, FVector(  9.600f,   2.150f,  -1.000f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  130.00f), true , 0.00f},
+		{5,  1, TEXT("W_Blade1_1"), ELanternShape::Cube, FVector(  9.600f,   1.647f,   0.382f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  170.00f), true , 0.00f},
+		{5,  1, TEXT("W_Blade1_2"), ELanternShape::Cube, FVector(  9.600f,   0.373f,   1.117f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  210.00f), true , 0.00f},
+		{5,  1, TEXT("W_Blade1_3"), ELanternShape::Cube, FVector(  9.600f,  -1.075f,   0.862f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  250.00f), true , 0.00f},
+		{5,  1, TEXT("W_Blade1_4"), ELanternShape::Cube, FVector(  9.600f,  -2.020f,  -0.265f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  290.00f), true , 0.00f},
+		{5,  1, TEXT("W_Blade1_5"), ELanternShape::Cube, FVector(  9.600f,  -2.020f,  -1.735f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  330.00f), true , 0.00f},
+		{5,  1, TEXT("W_Blade1_6"), ELanternShape::Cube, FVector(  9.600f,  -1.075f,  -2.862f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  370.00f), true , 0.00f},
+		{5,  1, TEXT("W_Blade1_7"), ELanternShape::Cube, FVector(  9.600f,   0.373f,  -3.117f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  410.00f), true , 0.00f},
+		{5,  1, TEXT("W_Blade1_8"), ELanternShape::Cube, FVector(  9.600f,   1.647f,  -2.382f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  450.00f), true , 0.00f},
+		{5,  1, TEXT("W_Aperture1"), ELanternShape::Cylinder, FVector(  9.900f,   0.000f,  -1.000f), FVector(2.40f, 2.40f, 0.55f), FRotator(  90.00f,    0.00f,    0.00f), false, 1.20f},
+		{5,  2, TEXT("W_Blade2_0"), ELanternShape::Cube, FVector(  9.600f,   3.300f,  -1.000f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  116.00f), true , 0.00f},
+		{5,  2, TEXT("W_Blade2_1"), ELanternShape::Cube, FVector(  9.600f,   2.528f,   1.121f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  156.00f), true , 0.00f},
+		{5,  2, TEXT("W_Blade2_2"), ELanternShape::Cube, FVector(  9.600f,   0.573f,   2.250f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  196.00f), true , 0.00f},
+		{5,  2, TEXT("W_Blade2_3"), ELanternShape::Cube, FVector(  9.600f,  -1.650f,   1.858f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  236.00f), true , 0.00f},
+		{5,  2, TEXT("W_Blade2_4"), ELanternShape::Cube, FVector(  9.600f,  -3.101f,   0.129f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  276.00f), true , 0.00f},
+		{5,  2, TEXT("W_Blade2_5"), ELanternShape::Cube, FVector(  9.600f,  -3.101f,  -2.129f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  316.00f), true , 0.00f},
+		{5,  2, TEXT("W_Blade2_6"), ELanternShape::Cube, FVector(  9.600f,  -1.650f,  -3.858f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  356.00f), true , 0.00f},
+		{5,  2, TEXT("W_Blade2_7"), ELanternShape::Cube, FVector(  9.600f,   0.573f,  -4.250f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  396.00f), true , 0.00f},
+		{5,  2, TEXT("W_Blade2_8"), ELanternShape::Cube, FVector(  9.600f,   2.528f,  -3.121f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  436.00f), true , 0.00f},
+		{5,  2, TEXT("W_Aperture2"), ELanternShape::Cylinder, FVector(  9.900f,   0.000f,  -1.000f), FVector(4.20f, 4.20f, 0.55f), FRotator(  90.00f,    0.00f,    0.00f), false, 0.90f},
 	};
 
 	// One assembly per form, hidden until `llk.Lantern.Form` asks for it.
@@ -956,7 +1091,7 @@ ALLKCharacter::ALLKCharacter()
 			continue;
 		}
 
-		Piece->SetupAttachment(LanternBob);
+		Piece->SetupAttachment(LanternMockRoot);
 		Piece->SetRelativeLocation(Part.CentreCm);
 		Piece->SetRelativeRotation(Part.Rotation);
 		Piece->SetRelativeScale3D(Part.SizeCm / 100.f);
@@ -989,6 +1124,7 @@ ALLKCharacter::ALLKCharacter()
 		}
 
 		LanternMockForms.Add(Part.Form);
+		LanternMockIris.Add(Part.Iris);
 		LanternMockParts.Add(Piece);
 	}
 
@@ -1366,12 +1502,31 @@ void ALLKCharacter::OnLanternPossessionChanged(bool bHasLantern)
 
 void ALLKCharacter::ApplyLanternForm(bool bForce)
 {
-	const int32 Wanted = FMath::Clamp(CVarLLKLanternForm.GetValueOnGameThread(), 0, 4);
-	if (!bForce && Wanted == AppliedLanternForm)
+	const int32 Wanted = FMath::Clamp(CVarLLKLanternForm.GetValueOnGameThread(), 0, 5);
+	const int32 WantedIris = FMath::Clamp(CVarLLKLanternIris.GetValueOnGameThread(), 0, 2);
+	const float WantedPose = CVarLLKLanternPose.GetValueOnGameThread();
+	if (!bForce && Wanted == AppliedLanternForm && WantedIris == AppliedLanternIris
+		&& FMath::IsNearlyEqual(WantedPose, AppliedLanternPose))
 	{
 		return;
 	}
+	AppliedLanternPose = WantedPose;
 	AppliedLanternForm = Wanted;
+	AppliedLanternIris = WantedIris;
+
+	if (LanternMockRoot != nullptr)
+	{
+		const float Pose = CVarLLKLanternPose.GetValueOnGameThread();
+		LanternMockRoot->SetRelativeRotation(FRotator(0.f, Pose, 0.f));
+		// **Moved as well as turned, because a yaw alone loses it.** The bob
+		// sits low and right, half out of frame already - that is the carried
+		// pose and it is correct - so turning a 28 cm wand about it swung the
+		// whole thing off the edge. Posed, the assembly is put a third of a
+		// metre in front of the eye instead, which is where you would hold
+		// something to look at it.
+		LanternMockRoot->SetRelativeLocation(
+			FMath::IsNearlyZero(Pose) ? FVector::ZeroVector : FVector(24.f, -6.f, -4.f));
+	}
 
 	// The real lamp answers to form 0 and to possession; a mockup answers to
 	// its own number. Both are gated on possession, because a housing in the
@@ -1394,9 +1549,14 @@ void ALLKCharacter::ApplyLanternForm(bool bForce)
 		UStaticMeshComponent* Piece = LanternMockParts[Index];
 		if (Piece != nullptr)
 		{
-			Piece->SetVisibility(
-				bCarryingLantern && LanternMockForms.IsValidIndex(Index)
-					&& LanternMockForms[Index] == Wanted);
+			// A part belongs to a housing, and may also belong to one dial
+			// state. -1 means it is part of the wand whatever the iris is
+			// doing, which is everything except the blades and the opening.
+			const bool bThisForm = LanternMockForms.IsValidIndex(Index)
+				&& LanternMockForms[Index] == Wanted;
+			const bool bThisIris = !LanternMockIris.IsValidIndex(Index)
+				|| LanternMockIris[Index] < 0 || LanternMockIris[Index] == WantedIris;
+			Piece->SetVisibility(bCarryingLantern && bThisForm && bThisIris);
 		}
 	}
 }
