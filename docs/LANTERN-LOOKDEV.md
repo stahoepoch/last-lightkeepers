@@ -255,6 +255,40 @@ decisions:
   reaches it, not the pommel, which is the one placement the concept pass
   explicitly rejected.
 
+### Authored, 2026-12-01 — `llk.Lantern.Form 6`
+
+`Tools/generate_lantern_wand.py` writes four OBJ masters to
+`assets/models/lantern`; `Tools/import_lantern_wand.py` brings them in, the
+same path `Tools/import_boswells_fixture_kit.py` uses for the store's
+fixtures. Form 5 stays as the primitive version to compare against.
+
+Four masters, because they move or shade differently: a turned **body** with
+its lattice, rivets and wheel; the sealed **cell**; **one iris leaf**; and the
+**reflector**. The leaf is the reason any of this was authored - a crescent
+struck from an offset centre, instanced nine times per stop. One shape, three
+states.
+
+**What it bought.** At Hooded the head now shows nine curved leaves closed
+into a spiral against the lit bore, which is exactly what nine straight bars
+could not imply. The body reads as turned rather than stacked: the knurl
+bands, the collar and the shoulder are steps in one profile with no seams
+between them.
+
+**What is still wrong, and it is kinematics rather than modelling.** The ring
+of leaves is pushed off the axis to open the aperture, which is not what a
+hinge does: at Open the leaves scatter across the bore instead of retracting
+cleanly to the rim. A real iris rotates each leaf about a pivot on the rim, so
+the next pass is a pivot and one angle, not more geometry.
+
+**Two solids had to become hollow, and both failed the same way.** The first
+body lathed a single profile from pommel to rim, which wrapped a solid barrel
+through the cell bay and sealed the cube inside it - the lattice was a cage
+around a closed tube and the window photographed dark. The head was a closed
+plug for the same reason and swallowed the reflector and the blades whole, so
+the front of the wand photographed black. The body is now two turnings with
+the lattice spanning the gap, and the head is a tube with a 3.2 cm bore. A
+window has to be a hole.
+
 ### The marks
 
 Invented, per `PREMISE.md` (Chris, 2026-10-20: do not name any real fraternal

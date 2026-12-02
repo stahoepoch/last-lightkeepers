@@ -157,7 +157,8 @@ namespace
 		TEXT("llk.Lantern.Form"),
 		0,
 		TEXT("Which lantern housing to show: 0 the current lamp, 1 lens head, ")
-		TEXT("2 louvred slab, 3 caged core, 4 armillary, 5 inspection wand. ")
+		TEXT("2 louvred slab, 3 caged core, 4 armillary, 5 inspection wand in ")
+		TEXT("primitives, 6 the same wand from authored masters. ")
 		TEXT("For choosing one; the ")
 		TEXT("ones that lose are going to be deleted."),
 		ECVF_Cheat);
@@ -439,6 +440,15 @@ ALLKCharacter::ALLKCharacter()
 		TEXT("/Game/LLK/Materials/MI_LLK_LanternCore_Working.MI_LLK_LanternCore_Working"));
 	// The sigil plate. Optional by construction: a missing asset leaves the
 	// lantern throwing a plain pool rather than failing to build a keeper.
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandBody(
+		TEXT("/Game/LLK/Lantern/SM_LLK_LanternWand_Body.SM_LLK_LanternWand_Body"));
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandCell(
+		TEXT("/Game/LLK/Lantern/SM_LLK_LanternWand_Cell.SM_LLK_LanternWand_Cell"));
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandBlade(
+		TEXT("/Game/LLK/Lantern/SM_LLK_LanternWand_Blade.SM_LLK_LanternWand_Blade"));
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandBowl(
+		TEXT("/Game/LLK/Lantern/SM_LLK_LanternWand_Bowl.SM_LLK_LanternWand_Bowl"));
+
 	const ConstructorHelpers::FObjectFinder<UMaterialInterface> LanternSigilMaterial(
 		TEXT("/Game/LLK/Materials/M_LLK_LanternSigil.M_LLK_LanternSigil"));
 	if (LanternSigilMaterial.Succeeded())
@@ -448,6 +458,23 @@ ALLKCharacter::ALLKCharacter()
 
 	enum class ELanternShape : uint8
 	{
+		// **Authored masters, not primitives.** 2026-12-01. The wand built out
+		// of cubes made its three dial states unmistakable and its iris
+		// unreadable: nine straight bars imply an aperture changing size and
+		// cannot imply a spiral of overlapping curved leaves at the size the
+		// head occupies in frame. `Tools/generate_lantern_wand.py` authors the
+		// four shapes that needed to be shapes - a turned body with its
+		// lattice and wheel, the sealed cell, ONE iris leaf, and the
+		// reflector - and `Tools/import_lantern_wand.py` brings them in.
+		//
+		// The leaf is authored once and instanced nine times per stop, which
+		// is how a real iris is built: the aperture is how far the ring of
+		// leaves is pushed off the axis, so three states are one number
+		// rather than three sets of geometry.
+		WandBody,
+		WandCell,
+		WandBlade,
+		WandBowl,
 		Cylinder,
 		Cube,
 		// Apex up, base down. Engine's Cone is centred on its origin like the
@@ -1083,6 +1110,44 @@ ALLKCharacter::ALLKCharacter()
 		{5,  2, TEXT("W_Blade2_8"), ELanternShape::Cube, FVector(  9.600f,   2.528f,  -3.121f), FVector(0.45f, 3.50f, 0.45f), FRotator(   0.00f,    0.00f,  436.00f), true , 0.00f},
 		{5,  2, TEXT("W_Bowl2"), ELanternShape::Cone, FVector(  8.60f,   0.000f,  -1.000f), FVector(7.80f, 7.80f, 2.60f), FRotator( -90.00f,    0.00f,   0.00f), false, 0.45f},
 		{5,  2, TEXT("W_Aperture2"), ELanternShape::Cylinder, FVector(  9.900f,   0.000f,  -1.000f), FVector(4.20f, 4.20f, 0.55f), FRotator(  90.00f,    0.00f,    0.00f), false, 0.90f},
+		// ---- 6. The inspection wand, authored ---------------------------
+		//
+		// The same wand as form 5, built from the masters instead of out of
+		// cubes. Sizes are 100 because the OBJ is already in centimetres: the
+		// part table divides by 100 on its way to a scale, so a master that
+		// was modelled at true size asks for no scaling at all.
+		{6, -1, TEXT("M_Body"), ELanternShape::WandBody, FVector(  0.000f,   0.000f,  -1.000f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{6, -1, TEXT("M_Cell"), ELanternShape::WandCell, FVector(  1.800f,   0.000f,  -1.000f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,    0.00f), false, 1.15f},
+		{6,  0, TEXT("M_Blade0_0"), ELanternShape::WandBlade, FVector(  9.100f,   0.350f,  -1.000f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{6,  0, TEXT("M_Blade0_1"), ELanternShape::WandBlade, FVector(  9.100f,   0.268f,  -0.775f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,   40.00f), true , 0.00f},
+		{6,  0, TEXT("M_Blade0_2"), ELanternShape::WandBlade, FVector(  9.100f,   0.061f,  -0.655f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,   80.00f), true , 0.00f},
+		{6,  0, TEXT("M_Blade0_3"), ELanternShape::WandBlade, FVector(  9.100f,  -0.175f,  -0.697f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  120.00f), true , 0.00f},
+		{6,  0, TEXT("M_Blade0_4"), ELanternShape::WandBlade, FVector(  9.100f,  -0.329f,  -0.880f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  160.00f), true , 0.00f},
+		{6,  0, TEXT("M_Blade0_5"), ELanternShape::WandBlade, FVector(  9.100f,  -0.329f,  -1.120f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  200.00f), true , 0.00f},
+		{6,  0, TEXT("M_Blade0_6"), ELanternShape::WandBlade, FVector(  9.100f,  -0.175f,  -1.303f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  240.00f), true , 0.00f},
+		{6,  0, TEXT("M_Blade0_7"), ELanternShape::WandBlade, FVector(  9.100f,   0.061f,  -1.345f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  280.00f), true , 0.00f},
+		{6,  0, TEXT("M_Blade0_8"), ELanternShape::WandBlade, FVector(  9.100f,   0.268f,  -1.225f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  320.00f), true , 0.00f},
+		{6,  0, TEXT("M_Bowl0"), ELanternShape::WandBowl, FVector(  8.300f,   0.000f,  -1.000f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,    0.00f), false, 0.26f},
+		{6,  1, TEXT("M_Blade1_0"), ELanternShape::WandBlade, FVector(  9.100f,   1.750f,  -1.000f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{6,  1, TEXT("M_Blade1_1"), ELanternShape::WandBlade, FVector(  9.100f,   1.341f,   0.125f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,   40.00f), true , 0.00f},
+		{6,  1, TEXT("M_Blade1_2"), ELanternShape::WandBlade, FVector(  9.100f,   0.304f,   0.723f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,   80.00f), true , 0.00f},
+		{6,  1, TEXT("M_Blade1_3"), ELanternShape::WandBlade, FVector(  9.100f,  -0.875f,   0.516f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  120.00f), true , 0.00f},
+		{6,  1, TEXT("M_Blade1_4"), ELanternShape::WandBlade, FVector(  9.100f,  -1.644f,  -0.401f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  160.00f), true , 0.00f},
+		{6,  1, TEXT("M_Blade1_5"), ELanternShape::WandBlade, FVector(  9.100f,  -1.644f,  -1.599f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  200.00f), true , 0.00f},
+		{6,  1, TEXT("M_Blade1_6"), ELanternShape::WandBlade, FVector(  9.100f,  -0.875f,  -2.516f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  240.00f), true , 0.00f},
+		{6,  1, TEXT("M_Blade1_7"), ELanternShape::WandBlade, FVector(  9.100f,   0.304f,  -2.723f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  280.00f), true , 0.00f},
+		{6,  1, TEXT("M_Blade1_8"), ELanternShape::WandBlade, FVector(  9.100f,   1.341f,  -2.125f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  320.00f), true , 0.00f},
+		{6,  1, TEXT("M_Bowl1"), ELanternShape::WandBowl, FVector(  8.300f,   0.000f,  -1.000f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,    0.00f), false, 0.36f},
+		{6,  2, TEXT("M_Blade2_0"), ELanternShape::WandBlade, FVector(  9.100f,   3.250f,  -1.000f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,    0.00f), true , 0.00f},
+		{6,  2, TEXT("M_Blade2_1"), ELanternShape::WandBlade, FVector(  9.100f,   2.490f,   1.089f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,   40.00f), true , 0.00f},
+		{6,  2, TEXT("M_Blade2_2"), ELanternShape::WandBlade, FVector(  9.100f,   0.564f,   2.201f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,   80.00f), true , 0.00f},
+		{6,  2, TEXT("M_Blade2_3"), ELanternShape::WandBlade, FVector(  9.100f,  -1.625f,   1.815f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  120.00f), true , 0.00f},
+		{6,  2, TEXT("M_Blade2_4"), ELanternShape::WandBlade, FVector(  9.100f,  -3.054f,   0.112f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  160.00f), true , 0.00f},
+		{6,  2, TEXT("M_Blade2_5"), ELanternShape::WandBlade, FVector(  9.100f,  -3.054f,  -2.112f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  200.00f), true , 0.00f},
+		{6,  2, TEXT("M_Blade2_6"), ELanternShape::WandBlade, FVector(  9.100f,  -1.625f,  -3.815f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  240.00f), true , 0.00f},
+		{6,  2, TEXT("M_Blade2_7"), ELanternShape::WandBlade, FVector(  9.100f,   0.564f,  -4.201f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  280.00f), true , 0.00f},
+		{6,  2, TEXT("M_Blade2_8"), ELanternShape::WandBlade, FVector(  9.100f,   2.490f,  -3.089f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,  320.00f), true , 0.00f},
+		{6,  2, TEXT("M_Bowl2"), ELanternShape::WandBowl, FVector(  8.300f,   0.000f,  -1.000f), FVector(100.0f, 100.0f, 100.0f), FRotator(   0.00f,    0.00f,    0.00f), false, 0.48f},
 	};
 
 	// One assembly per form, hidden until `llk.Lantern.Form` asks for it.
@@ -1106,6 +1171,17 @@ ALLKCharacter::ALLKCharacter()
 		case ELanternShape::Cube:   Piece->SetStaticMesh(Cube.Object);     break;
 		case ELanternShape::Cone:   Piece->SetStaticMesh(Cone.Object);     break;
 		case ELanternShape::Sphere: Piece->SetStaticMesh(Sphere.Object);   break;
+		// An authored master that failed to load leaves the piece with no
+		// mesh, which draws nothing - the honest failure, rather than a
+		// cylinder standing in for a wand and looking like a modelling bug.
+		case ELanternShape::WandBody:
+			if (WandBody.Succeeded())  { Piece->SetStaticMesh(WandBody.Object); }  break;
+		case ELanternShape::WandCell:
+			if (WandCell.Succeeded())  { Piece->SetStaticMesh(WandCell.Object); }  break;
+		case ELanternShape::WandBlade:
+			if (WandBlade.Succeeded()) { Piece->SetStaticMesh(WandBlade.Object); } break;
+		case ELanternShape::WandBowl:
+			if (WandBowl.Succeeded())  { Piece->SetStaticMesh(WandBowl.Object); }  break;
 		default:                    Piece->SetStaticMesh(Cylinder.Object); break;
 		}
 		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1508,7 +1584,7 @@ void ALLKCharacter::OnLanternPossessionChanged(bool bHasLantern)
 
 void ALLKCharacter::ApplyLanternForm(bool bForce)
 {
-	const int32 Wanted = FMath::Clamp(CVarLLKLanternForm.GetValueOnGameThread(), 0, 5);
+	const int32 Wanted = FMath::Clamp(CVarLLKLanternForm.GetValueOnGameThread(), 0, 6);
 	const int32 WantedIris = FMath::Clamp(CVarLLKLanternIris.GetValueOnGameThread(), 0, 2);
 	const float WantedPose = CVarLLKLanternPose.GetValueOnGameThread();
 	if (!bForce && Wanted == AppliedLanternForm && WantedIris == AppliedLanternIris

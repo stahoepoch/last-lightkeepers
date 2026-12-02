@@ -1,0 +1,18 @@
+# Inspection Wand sealed cell
+mtllib LanternWand.mtl
+o SM_LLK_LanternWand_Cell
+v -2.0000 -2.0000 -2.0000
+v 2.0000 -2.0000 -2.0000
+v 2.0000 2.0000 -2.0000
+v -2.0000 2.0000 -2.0000
+v -2.0000 -2.0000 2.0000
+v 2.0000 -2.0000 2.0000
+v 2.0000 2.0000 2.0000
+v -2.0000 2.0000 2.0000
+usemtl LanternCore
+f 1 4 3 2
+f 5 6 7 8
+f 1 2 6 5
+f 2 3 7 6
+f 3 4 8 7
+f 4 1 5 8
