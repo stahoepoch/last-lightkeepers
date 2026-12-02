@@ -216,7 +216,7 @@ The iris opening is the authored level. Values are today's
 
 In engine, Open should keep a thin ring of retracted blades so the head
 does not look like a different object. Perception reads the authored
-level, never a flicker (row 94).
+level, never a flicker (row 106).
 
 ### Built, 2026-12-01 — what the engine actually has
 
@@ -235,19 +235,46 @@ its iris facing away. The pose turns the mocks alone, never `LanternBob`
 Three places the build is behind the concept, and they are the next pass, not
 decisions:
 
-- **The iris does not read as an iris.** The concept's head is a spiral of
-  overlapping brass blades filling the whole face; in engine the blades sit
-  behind a head ring that silhouettes them, so what reads is the aperture
-  changing size rather than a mechanism opening. The head ring has to lose
-  diameter, or the blades have to come forward of it.
-- **Open has no bowl.** The concept's Open shows a deep amber reflector
-  behind the retracted blades. In engine it is a flat bright disc. The note
-  above - keep a thin ring of retracted blades so the head does not look like
-  a different object - is satisfied; the reflector is not built.
-- **The glyph wheel is a plain medallion.** The concept's exploded view makes
-  it a spoked disc with the glyphs on its face. In engine it is a disc with
-  three emissive slots, on the flank where a thumb reaches it rather than on
-  the pommel, which is the one placement the concept pass explicitly rejected.
+- **The reflector is built, and the blades now have an edge.** Each dial state
+  carries a cone bowl behind the blades, widening and brightening with the
+  opening. It was not only the missing Open bowl: the blades are unlit bars in
+  front of an unlit head, so the whole face read as one dark disc and the only
+  thing that changed between states was the size of the bright centre. A lit
+  bowl is what gives nine dark blades something to be seen against.
+- **The iris still does not read as a mechanism, and primitives will not get
+  it there.** The aperture grows convincingly and the retracted blades show
+  around the rim at Open, so the three states are unmistakable. What is absent
+  is the spiral - overlapping curved brass leaves - and nine straight bars
+  cannot imply it at the size the head occupies in frame. That is an authored
+  mesh or a textured face, not another arrangement of cubes, and it is the
+  clearest argument so far for taking this housing to real art.
+- **The glyph wheel counts.** It was three fixed slots; it now shows one, two
+  or three marks with the dial, which is the alphabet below made legible
+  without colour. The concept's exploded view makes the wheel a spoked disc,
+  which is still a plain medallion in engine. It is on the flank where a thumb
+  reaches it, not the pommel, which is the one placement the concept pass
+  explicitly rejected.
+
+### The marks
+
+Invented, per `PREMISE.md` (Chris, 2026-10-20: do not name any real fraternal
+order; keep the texture and invent the names). `assets/art/lantern-sigil.png`
+is the hall mark - a lintel on two piers over an open aperture: the building
+that held, and the light kept under it, which are the order's founding fact
+and its work. `assets/art/lantern-glyphs.png` is the dial alphabet: the same
+aperture ring with one, two or three notches, so Hooded, Working and Open read
+by **count as well as by opening** and need no colour. The wand's wheel shows
+them in engine as one, two or three marks.
+
+**The first draft of the hall mark is worth recording as a near miss.** It put
+a solid triangle with a dot inside the lintel, which reads as an eye in a
+triangle - a borrowed emblem of exactly the kind the rule forbids, arrived at
+by accident while avoiding a different one. The mark that shipped is built out
+of the dial alphabet instead, so the housing and the order share one language.
+
+The mark this replaced was the point within a circle bounded by two parallel
+lines, committed in `8ed1cb7`: a verbatim emblem of a real order, and against
+the rule. It is gone.
 
 ### Three things worth checking in this document
 
@@ -258,11 +285,15 @@ decisions:
   less warm than the 2026-10-31 rigs, which really did use Use Temperature at
   2700 K. Either the data moves or the description does; it is Chris's number
   either way (`DECISIONS.md` row 55).
-- **"Row 94" is ambiguous**, because `DECISIONS.md` has two rows numbered 94:
-  the lantern's dial and sputter, and the chapter's exit through the building's
-  own logistics. Both are PROPOSED. The citation above means the first. The
-  duplicate is a ledger defect and is left for Chris rather than renumbered
-  here, since locked rows elsewhere cite by number.
+- **The duplicate row numbers are fixed, and there were two pairs, not one.**
+  `DECISIONS.md` carried two rows numbered **93** and two numbered **94**, one
+  pair in Current product direction and one in Content, with different content
+  in each. The Content pair kept the numbers, because rows 95 and 96 and
+  `docs/PROPOSAL-LIGHT-IS-THEIR-POWER.md` already cite 93 and 94 meaning those;
+  renumbering the cited ones would have broken four live references to fix two.
+  So the direction pair moved: lightning flashes and the WindowWalkers is now
+  **row 105**, and the lantern's dial and sputter is now **row 106**. Both rows
+  say what they were. The citations in this document moved with them.
 - **The sputter is no longer "a faint breathing".** Commit `30c3b26` took
   `DepthAtFullCharge` from 0.04 to 0.14 and added `CoolingAtFullDip` 0.35, so a
   full lantern now visibly dips and reddens. That is what this section's ember
@@ -280,7 +311,7 @@ window, so the only remaining tell that the core is on is the hum.
 
 The sputter is visual and never reaches detection. The tell is the cube
 cooling toward a **red ember**, with the glyph slots dropping out, then
-snapping back. Charge is infinite today, so row 94's sputter is a faint
+snapping back. Charge is infinite today, so row 106's sputter is a faint
 breathing for now; a deep ember remains a reserved event or damage reading,
 not a fuel gauge.
 
