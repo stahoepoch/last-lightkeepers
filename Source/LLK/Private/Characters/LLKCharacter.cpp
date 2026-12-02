@@ -73,6 +73,41 @@ namespace
 		ECVF_Default);
 
 	/**
+	 * Throw the order's mark instead of a plain pool.
+	 *
+	 * **The *Present* verb is a sign, and a light function is a gobo.**
+	 * `docs/THE-LANTERN.md`: at a service port the keeper *"focuses the
+	 * lantern's inspection beam to present a valid maintenance pattern"*, and
+	 * *"the building responds because the Lightkeeper's issued equipment is
+	 * doing a job it recognises."* That is recognition by sign - the order in
+	 * `PREMISE.md` is an inherited one that keeps records and keeps a light
+	 * burning - and Unreal already has the mechanism: a light function
+	 * material multiplies a light per pixel in its own projected space, which
+	 * is exactly a patterned aperture plate.
+	 *
+	 * **It does not project yet, and the plumbing is not why.** A diagnostic
+	 * confirmed the material reaches the light - `LightFunctionMaterial` reads
+	 * back as `M_LLK_LanternSigil` on the frame of the capture - and the asset
+	 * is `MD_LIGHT_FUNCTION` with its texture connected to emissive. The pool
+	 * is nonetheless plain, which means the function is evaluating to one
+	 * everywhere or being skipped. The leading suspicion is the one thing
+	 * these stills cannot rule out from inside: `Tools/shoot_map.ps1` launches
+	 * an UNCOOKED `-game` process, where a light function shader that has not
+	 * been compiled yet falls back to no function rather than waiting - which
+	 * looks exactly like this. The next thing to try is the editor viewport or
+	 * a cook, not another material edit.
+	 *
+	 * A look test, not the verb. Nothing reads the mark yet, and a port that
+	 * read one would be new gameplay rather than a housing.
+	 */
+	TAutoConsoleVariable<int32> CVarLLKLanternSigil(
+		TEXT("llk.Lantern.Sigil"),
+		0,
+		TEXT("1 projects the order's mark through the lantern instead of a plain ")
+		TEXT("pool. A look test for the Present verb; nothing reads it."),
+		ECVF_Cheat);
+
+	/**
 	 * Which housing the keeper is holding, for choosing one.
 	 *
 	 * 0 is the hurricane lamp of rows 101-103, which `docs/THE-LANTERN.md`
@@ -85,8 +120,8 @@ namespace
 		TEXT("llk.Lantern.Form"),
 		0,
 		TEXT("Which lantern housing to show: 0 the current lamp, 1 lens head, ")
-		TEXT("2 louvred slab, 3 caged core. For choosing one; two of the three ")
-		TEXT("are going to be deleted."),
+		TEXT("2 louvred slab, 3 caged core, 4 armillary. For choosing one; the ")
+		TEXT("ones that lose are going to be deleted."),
 		ECVF_Cheat);
 
 	/**
@@ -364,6 +399,14 @@ ALLKCharacter::ALLKCharacter()
 		TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	const ConstructorHelpers::FObjectFinder<UMaterialInterface> LanternCoreMaterial(
 		TEXT("/Game/LLK/Materials/MI_LLK_LanternCore_Working.MI_LLK_LanternCore_Working"));
+	// The sigil plate. Optional by construction: a missing asset leaves the
+	// lantern throwing a plain pool rather than failing to build a keeper.
+	const ConstructorHelpers::FObjectFinder<UMaterialInterface> LanternSigilMaterial(
+		TEXT("/Game/LLK/Materials/M_LLK_LanternSigil.M_LLK_LanternSigil"));
+	if (LanternSigilMaterial.Succeeded())
+	{
+		LanternSigil = LanternSigilMaterial.Object;
+	}
 
 	enum class ELanternShape : uint8
 	{
@@ -801,6 +844,104 @@ ALLKCharacter::ALLKCharacter()
 		{3, TEXT("C_Halo"),     ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(8.6f, 8.6f, 8.6f),  FRotator::ZeroRotator, false, 0.35f},
 		{3, TEXT("C_Core"),     ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(6.0f, 6.0f, 6.0f),  FRotator::ZeroRotator, false, 1.10f},
 		{3, TEXT("C_CoreHot"),  ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(3.4f, 3.4f, 3.4f),  FRotator::ZeroRotator, false, 2.40f},
+		// ---- 4. The armillary ------------------------------------------
+		//
+		// **The order is a lodge, and nobody had written that down.**
+		// `PREMISE.md`: *"An order, not a job. Inherited. Its work, since the
+		// first flood, has been keeping the records and keeping a light
+		// burning."* Two halls, records that survived because the building
+		// held, and a creed that is *build things that hold*. That is an
+		// operative masons' lodge in everything but the name, and the lantern
+		// is its working tool.
+		//
+		// So the caged core keeps its sphere and loses its cage. Three
+		// machined rings on a gimbal - an armillary - and the reasons are not
+		// only that an order would make one:
+		//
+		//   - **The rings ARE the aperture.** Turn them and they cover more
+		//     or less of the core, so Hooded / Working / Open is a ring
+		//     position and the keeper's detectability stays legible on the
+		//     object rather than on a HUD. That was the caged core's one real
+		//     advantage and this keeps it.
+		//   - **A gimbal holds the core level while the hand swings**, which
+		//     is exactly the handling-not-power upgrade axis rows 68-69
+		//     locked: a better-damped gimbal is a real upgrade that adds no
+		//     brightness and cannot be balanced against anything.
+		//   - Rings crossed at right angles read as DECIDED. A cylinder reads
+		//     as manufactured; a polyhedron or an armillary reads as made by
+		//     someone who meant it.
+		//
+		// Drawn here fixed, in Working. The gimbal is motion and the ring
+		// aperture is a mechanism; neither is built until Chris picks this.
+		{4, TEXT("D_Bail0"), ELanternShape::Cube, FVector(0.f, -5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  18.1f), false, 0.f},
+		{4, TEXT("D_Bail1"), ELanternShape::Cube, FVector(0.f, -3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  42.1f), false, 0.f},
+		{4, TEXT("D_Bail2"), ELanternShape::Cube, FVector(0.f, -2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  66.0f), false, 0.f},
+		{4, TEXT("D_Bail3"), ELanternShape::Cube, FVector(0.f,  0.000f, 15.5f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f,  90.0f), false, 0.f},
+		{4, TEXT("D_Bail4"), ELanternShape::Cube, FVector(0.f,  2.167f, 15.0f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f, 114.0f), false, 0.f},
+		{4, TEXT("D_Bail5"), ELanternShape::Cube, FVector(0.f,  3.960f, 13.7f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f, 137.9f), false, 0.f},
+		{4, TEXT("D_Bail6"), ELanternShape::Cube, FVector(0.f,  5.067f, 11.8f), FVector(0.7f, 0.7f, 2.80f), FRotator(0.f, 0.f, 161.9f), false, 0.f},
+		{4, TEXT("D_Cell"),   ELanternShape::Cylinder, FVector(0.f, 0.f,  9.6f), FVector(5.6f, 5.6f, 3.8f),  FRotator::ZeroRotator, true,  0.f},
+		{4, TEXT("D_Yoke"),   ELanternShape::Cube,     FVector(0.f, 0.f,  6.4f), FVector(1.1f, 9.6f, 1.1f),  FRotator::ZeroRotator, true,  0.f},
+		// A shallow cap rather than the caged core's full cone: the rings are
+		// the thing to look at, and a deep shade buries them.
+		{4, TEXT("D_Cap"),    ELanternShape::Cone,     FVector(0.f, 0.f,  4.4f), FVector(9.4f, 9.4f, 2.6f),  FRotator::ZeroRotator, true,  0.f},
+		{4, TEXT("D_Halo"),   ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(8.2f, 8.2f, 8.2f),  FRotator::ZeroRotator, false, 0.30f},
+		{4, TEXT("D_Core"),   ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(5.6f, 5.6f, 5.6f),  FRotator::ZeroRotator, false, 1.10f},
+		{4, TEXT("D_CoreHot"),ELanternShape::Sphere,   FVector(0.f, 0.f, -3.0f), FVector(3.2f, 3.2f, 3.2f),  FRotator::ZeroRotator, false, 2.40f},
+		{4, TEXT("D_Eq0"), ELanternShape::Cube, FVector(  5.800f,   0.000f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq1"), ELanternShape::Cube, FVector(  5.359f,   2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  112.50f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq2"), ELanternShape::Cube, FVector(  4.101f,   4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  135.00f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq3"), ELanternShape::Cube, FVector(  2.220f,   5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  157.50f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq4"), ELanternShape::Cube, FVector(  0.000f,   5.800f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq5"), ELanternShape::Cube, FVector( -2.220f,   5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f, -157.50f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq6"), ELanternShape::Cube, FVector( -4.101f,   4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f, -135.00f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq7"), ELanternShape::Cube, FVector( -5.359f,   2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f, -112.50f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq8"), ELanternShape::Cube, FVector( -5.800f,   0.000f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq9"), ELanternShape::Cube, FVector( -5.359f,  -2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -67.50f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq10"), ELanternShape::Cube, FVector( -4.101f,  -4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -45.00f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq11"), ELanternShape::Cube, FVector( -2.220f,  -5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,  -22.50f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq12"), ELanternShape::Cube, FVector( -0.000f,  -5.800f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   -0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq13"), ELanternShape::Cube, FVector(  2.220f,  -5.359f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   22.50f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq14"), ELanternShape::Cube, FVector(  4.101f,  -4.101f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   45.00f, 0.f), true , 0.f},
+		{4, TEXT("D_Eq15"), ELanternShape::Cube, FVector(  5.359f,  -2.220f,  -3.000f), FVector(2.53f, 0.55f, 0.55f), FRotator(   0.00f,   67.50f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA0"), ELanternShape::Cube, FVector(  6.600f,   0.000f,  -3.000f), FVector(2.57f, 0.55f, 0.55f), FRotator(  90.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA1"), ELanternShape::Cube, FVector(  6.202f,   0.000f,  -0.743f), FVector(2.57f, 0.55f, 0.55f), FRotator(  70.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA2"), ELanternShape::Cube, FVector(  5.056f,   0.000f,   1.242f), FVector(2.57f, 0.55f, 0.55f), FRotator(  50.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA3"), ELanternShape::Cube, FVector(  3.300f,   0.000f,   2.716f), FVector(2.57f, 0.55f, 0.55f), FRotator(  30.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA4"), ELanternShape::Cube, FVector(  1.146f,   0.000f,   3.500f), FVector(2.57f, 0.55f, 0.55f), FRotator(  10.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA5"), ELanternShape::Cube, FVector( -1.146f,   0.000f,   3.500f), FVector(2.57f, 0.55f, 0.55f), FRotator( -10.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA6"), ELanternShape::Cube, FVector( -3.300f,   0.000f,   2.716f), FVector(2.57f, 0.55f, 0.55f), FRotator( -30.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA7"), ELanternShape::Cube, FVector( -5.056f,   0.000f,   1.242f), FVector(2.57f, 0.55f, 0.55f), FRotator( -50.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA8"), ELanternShape::Cube, FVector( -6.202f,   0.000f,  -0.743f), FVector(2.57f, 0.55f, 0.55f), FRotator( -70.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA9"), ELanternShape::Cube, FVector( -6.600f,   0.000f,  -3.000f), FVector(2.57f, 0.55f, 0.55f), FRotator( -90.00f,  180.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA10"), ELanternShape::Cube, FVector( -6.202f,   0.000f,  -5.257f), FVector(2.57f, 0.55f, 0.55f), FRotator( -70.00f,    0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA11"), ELanternShape::Cube, FVector( -5.056f,   0.000f,  -7.242f), FVector(2.57f, 0.55f, 0.55f), FRotator( -50.00f,    0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA12"), ELanternShape::Cube, FVector( -3.300f,   0.000f,  -8.716f), FVector(2.57f, 0.55f, 0.55f), FRotator( -30.00f,    0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA13"), ELanternShape::Cube, FVector( -1.146f,   0.000f,  -9.500f), FVector(2.57f, 0.55f, 0.55f), FRotator( -10.00f,    0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA14"), ELanternShape::Cube, FVector(  1.146f,   0.000f,  -9.500f), FVector(2.57f, 0.55f, 0.55f), FRotator(  10.00f,    0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA15"), ELanternShape::Cube, FVector(  3.300f,   0.000f,  -8.716f), FVector(2.57f, 0.55f, 0.55f), FRotator(  30.00f,    0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA16"), ELanternShape::Cube, FVector(  5.056f,   0.000f,  -7.242f), FVector(2.57f, 0.55f, 0.55f), FRotator(  50.00f,    0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerA17"), ELanternShape::Cube, FVector(  6.202f,   0.000f,  -5.257f), FVector(2.57f, 0.55f, 0.55f), FRotator(  70.00f,    0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB0"), ELanternShape::Cube, FVector(  0.000f,   7.400f,  -3.000f), FVector(2.59f, 0.55f, 0.55f), FRotator(  90.00f,   -0.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB1"), ELanternShape::Cube, FVector(  0.000f,   7.038f,  -0.713f), FVector(2.59f, 0.55f, 0.55f), FRotator(  72.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB2"), ELanternShape::Cube, FVector(  0.000f,   5.987f,   1.350f), FVector(2.59f, 0.55f, 0.55f), FRotator(  54.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB3"), ELanternShape::Cube, FVector(  0.000f,   4.350f,   2.987f), FVector(2.59f, 0.55f, 0.55f), FRotator(  36.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB4"), ELanternShape::Cube, FVector(  0.000f,   2.287f,   4.038f), FVector(2.59f, 0.55f, 0.55f), FRotator(  18.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB5"), ELanternShape::Cube, FVector(  0.000f,   0.000f,   4.400f), FVector(2.59f, 0.55f, 0.55f), FRotator(   0.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB6"), ELanternShape::Cube, FVector(  0.000f,  -2.287f,   4.038f), FVector(2.59f, 0.55f, 0.55f), FRotator( -18.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB7"), ELanternShape::Cube, FVector(  0.000f,  -4.350f,   2.987f), FVector(2.59f, 0.55f, 0.55f), FRotator( -36.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB8"), ELanternShape::Cube, FVector(  0.000f,  -5.987f,   1.350f), FVector(2.59f, 0.55f, 0.55f), FRotator( -54.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB9"), ELanternShape::Cube, FVector(  0.000f,  -7.038f,  -0.713f), FVector(2.59f, 0.55f, 0.55f), FRotator( -72.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB10"), ELanternShape::Cube, FVector(  0.000f,  -7.400f,  -3.000f), FVector(2.59f, 0.55f, 0.55f), FRotator( -90.00f,  -90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB11"), ELanternShape::Cube, FVector(  0.000f,  -7.038f,  -5.287f), FVector(2.59f, 0.55f, 0.55f), FRotator( -72.00f,   90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB12"), ELanternShape::Cube, FVector(  0.000f,  -5.987f,  -7.350f), FVector(2.59f, 0.55f, 0.55f), FRotator( -54.00f,   90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB13"), ELanternShape::Cube, FVector(  0.000f,  -4.350f,  -8.987f), FVector(2.59f, 0.55f, 0.55f), FRotator( -36.00f,   90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB14"), ELanternShape::Cube, FVector(  0.000f,  -2.287f, -10.038f), FVector(2.59f, 0.55f, 0.55f), FRotator( -18.00f,   90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB15"), ELanternShape::Cube, FVector(  0.000f,  -0.000f, -10.400f), FVector(2.59f, 0.55f, 0.55f), FRotator(  -0.00f,   90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB16"), ELanternShape::Cube, FVector(  0.000f,   2.287f, -10.038f), FVector(2.59f, 0.55f, 0.55f), FRotator(  18.00f,   90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB17"), ELanternShape::Cube, FVector(  0.000f,   4.350f,  -8.987f), FVector(2.59f, 0.55f, 0.55f), FRotator(  36.00f,   90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB18"), ELanternShape::Cube, FVector(  0.000f,   5.987f,  -7.350f), FVector(2.59f, 0.55f, 0.55f), FRotator(  54.00f,   90.00f, 0.f), true , 0.f},
+		{4, TEXT("D_MerB19"), ELanternShape::Cube, FVector(  0.000f,   7.038f,  -5.287f), FVector(2.59f, 0.55f, 0.55f), FRotator(  72.00f,   90.00f, 0.f), true , 0.f},
 	};
 
 	// One assembly per form, hidden until `llk.Lantern.Form` asks for it.
@@ -1225,7 +1366,7 @@ void ALLKCharacter::OnLanternPossessionChanged(bool bHasLantern)
 
 void ALLKCharacter::ApplyLanternForm(bool bForce)
 {
-	const int32 Wanted = FMath::Clamp(CVarLLKLanternForm.GetValueOnGameThread(), 0, 3);
+	const int32 Wanted = FMath::Clamp(CVarLLKLanternForm.GetValueOnGameThread(), 0, 4);
 	if (!bForce && Wanted == AppliedLanternForm)
 	{
 		return;
@@ -1336,6 +1477,23 @@ void ALLKCharacter::MatchCoreGlowToLantern()
 	// failed.
 	MoveFlame(Sputter, LanternLight->GetCosmeticSputterDepth());
 	ApplyLanternForm(false);
+
+	// The mark, or a plain pool. One compare a frame, and the material is
+	// only written when the answer changes - a light function swap dirties
+	// the light's render state, which is not a thing to do every frame on the
+	// one light that is always on screen.
+	const bool bWantSigil =
+		LanternSigil != nullptr && CVarLLKLanternSigil.GetValueOnGameThread() != 0;
+	if (bWantSigil != bSigilApplied)
+	{
+		bSigilApplied = bWantSigil;
+		// **Scale is in world centimetres, and its default is 1024.** A mark
+		// projected across ten metres is a mark nobody sees inside a three
+		// metre pool: you get the middle few per cent of the plate, which is
+		// a plain wash. The plate reads at roughly the size of the pool.
+		LanternLight->SetLightFunctionScale(FVector(260.f, 260.f, 260.f));
+		LanternLight->SetLightFunctionMaterial(bWantSigil ? LanternSigil : nullptr);
+	}
 
 	// **An unlit lantern has an unlit chamber.** The glass was driven from
 	// the authored emissive and the sputter alone, neither of which knows

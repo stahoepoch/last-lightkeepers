@@ -761,6 +761,21 @@ protected:
 	/** The form last applied, so a per-frame check costs one integer compare. */
 	int32 AppliedLanternForm = -1;
 
+	/**
+	 * The order's mark, projected through the lantern by `llk.Lantern.Sigil`.
+	 *
+	 * A light function material: Unreal multiplies the light by it per pixel
+	 * in the light's own projected space, which is what a patterned aperture
+	 * plate does to a beam. Built by `Tools/make_lantern_sigil.py` from
+	 * `assets/art/lantern-sigil.png`. Null is a legal state and means the
+	 * lantern throws a plain pool.
+	 */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> LanternSigil;
+
+	/** Whether the mark is currently on the light, so it is written only on change. */
+	bool bSigilApplied = false;
+
 	// ---- crouch camera (2026-11-28) ---------------------------------------
 	//
 	// The camera is a child of the capsule, so a crouch used to carry the
