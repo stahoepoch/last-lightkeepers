@@ -51,8 +51,15 @@ actually reach for: `editor_toolset.toolsets.static_mesh.StaticMeshTools`
 `AssetTools`, `ActorTools` and `SceneTools`, `TextureTools`,
 `EditorToolset.EditorAppToolset` (console variables, viewport camera, asset
 imaging, Play-In-Editor), `EditorToolset.LogsToolset`, and
-`AutomationTestToolset` — which can run `LLK.Lantern` without a separate
-`Tools/run_automation.ps1` launch.
+`AutomationTestToolset`.
+
+**The automation toolset is the biggest single win, measured.** `DiscoverTests`
+once, then `RunTestsByFilter` with `StartsWith:LLK.Lantern` ran all seven
+lantern tests — Dial, Feel, KeeperBody, Levels, LightRules, Sputter,
+StateRules — **7 passed, 0 failed, 0.88 seconds**. The same suite through
+`Tools/run_automation.ps1` takes well over a minute, because almost all of
+that time is booting an editor and validating platform SDKs before a single
+test runs. A sub-second test loop changes how often it is worth running.
 
 Verified on the day with two reads of assets authored the same session:
 
@@ -65,6 +72,32 @@ The second is worth knowing: **`usemtl` names in the OBJ masters come through
 as named material slots**, so a material can be assigned by slot name rather
 than by index — `Tools/generate_lantern_wand.py` writes `LanternMetal` and
 `LanternCore`, and those are the names the engine now has.
+
+## One thing the first run surfaced, and it is not a bug
+
+`LLK.Lantern.Levels` and `LLK.Lantern.LightRules` each logged:
+
+> `no ULLKLanternData resolved - running on DECLARED FALLBACK light (radius 30
+> studs / 840 cm, cone 110 deg, intensity 150.0, shadows on). Run
+> Tools/import_data.py and set LanternData.`
+
+Read cold that looks like the authored three levels never reached the engine,
+which is exactly what `data/lantern.json`'s own `_levelsNote` warns about.
+Checked through the bridge, it is not: `/Game/Data/DA_Lantern` carries
+
+```
+levels: Hooded 8 / 80 / 0.20, Working 20 / 130 / 0.55, Open 30 / 170 / 1.00
+defaultLevelName: Working
+```
+
+The warning is a **test-harness condition** — those tests build a bare
+component with no data asset assigned, so they deliberately exercise the
+declared fallback. The degenerate path being a declared behaviour rather than
+a surprise is the thing `ULLKLanternData` was written for.
+
+Worth one line anyway: it means the two tests that mention levels test the
+*fallback*, and nothing in the automation suite currently exercises the
+authored levels end to end. That is a gap, not a defect.
 
 ## Three cautions
 
