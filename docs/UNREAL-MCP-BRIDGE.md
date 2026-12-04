@@ -1,0 +1,89 @@
+# The Unreal MCP bridge — how to bring it up
+
+Brought up 2026-12-04. `.mcp.json` has pointed at `http://127.0.0.1:8000/mcp`
+for some time and has been failing with `ECONNREFUSED` every session. Nothing
+was misconfigured: **the server lives inside the editor**, so it only answers
+while the editor is open with it started.
+
+## What it is
+
+Epic's own `ModelContextProtocol` plugin, which ships with the engine. It is
+already enabled in `LastLightkeepers.uproject`, along with `AllToolsets`:
+
+```json
+{ "Name": "ModelContextProtocol", "Enabled": true },
+{ "Name": "AllToolsets",         "Enabled": true }
+```
+
+So there is nothing to install. The plugin mounts from
+`C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/ModelContextProtocol`.
+
+## Bringing it up
+
+Start the editor with the console command on the launch line, so the server
+comes up without anybody typing into the editor:
+
+```powershell
+& "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "C:\Users\chris\Documents\Last-Lightkeepers\LastLightkeepers.uproject" -ExecCmds="ModelContextProtocol.StartServer"
+```
+
+It is up when `Saved/Logs/LastLightkeepers.log` says:
+
+```
+LogModelContextProtocol: Starting MCP server on port 8000 (override with -ModelContextProtocolPort=N).
+```
+
+Roughly a minute from launch on this machine. Typing
+`ModelContextProtocol.StartServer` into the editor's console does the same
+thing if the editor is already open.
+
+## What it is worth
+
+Everything done in the editor until now went through
+`Tools/run_editor_python.ps1`, which launches a **whole headless editor per
+script** — about forty seconds each, and the editor must be closed. Through
+the bridge the same work is a call against the editor that is already open.
+
+`list_toolsets` returns about forty toolsets. The ones this project would
+actually reach for: `editor_toolset.toolsets.static_mesh.StaticMeshTools`
+(bounds, triangle and vertex counts, LODs, collision, material slots,
+`import_file`), `MaterialTools` and `MaterialInstanceTools`,
+`AssetTools`, `ActorTools` and `SceneTools`, `TextureTools`,
+`EditorToolset.EditorAppToolset` (console variables, viewport camera, asset
+imaging, Play-In-Editor), `EditorToolset.LogsToolset`, and
+`AutomationTestToolset` — which can run `LLK.Lantern` without a separate
+`Tools/run_automation.ps1` launch.
+
+Verified on the day with two reads of assets authored the same session:
+
+```
+get_triangle_count  SM_LLK_LanternWand_Body  -> 1860
+get_material_slots  SM_LLK_LanternWand_Cell  -> ["LanternCore"]
+```
+
+The second is worth knowing: **`usemtl` names in the OBJ masters come through
+as named material slots**, so a material can be assigned by slot name rather
+than by index — `Tools/generate_lantern_wand.py` writes `LanternMetal` and
+`LanternCore`, and those are the names the engine now has.
+
+## Three cautions
+
+**A build cannot link while the editor is open.** `Tools/build_editor.ps1`
+writes `UnrealEditor-LLK.dll`, which the running editor holds. Close the
+editor to build, or use Live Coding for small changes. This is the main
+reason not to leave the bridge up all day during C++ work.
+
+**Writing through the bridge touches `Content/`**, and `docs/LANES.md` gives
+each binary asset one active writer. Reading is free; creating or modifying an
+asset through MCP is the same commitment as doing it by hand, and the same
+rule applies — one writer at a time, and say when you are done.
+
+**`Tools/run_editor_python.ps1` does not go away.** It is still the path for
+anything that must run with the editor closed, anything scripted and
+reproducible, and anything in a commit — a tool in `Tools/` can be reviewed
+and re-run, while a sequence of MCP calls cannot. Prefer the bridge for
+looking, measuring and iterating; prefer a tool for anything that should
+happen the same way twice.
+
+**`Tools/build_navigation.ps1` still runs last** after any map-saving work,
+through the bridge or otherwise, or the navmesh is destroyed.
