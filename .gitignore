@@ -86,3 +86,21 @@ Saved/Logs/
 # Local third-party visual references supplied as chat attachments. Keep them
 # available for level work without publishing the photo pixels in Git.
 /docs/reference/boswells/source-photos/
+
+# Store walkthrough video, supplied as chat attachments 2026-11-28. Same
+# category as source-photos/ above and ignored for the same reason, with one
+# extra: *.mp4 is an LFS pattern in .gitattributes, so committing these twelve
+# files would push 1.7 GB into LFS and undo most of the 19 GB reclaim of
+# 2026-11-03. They stay on this machine as level-work reference.
+/docs/reference/boswells/*.mp4
+
+# Codex's local CLI config. Codex stopped being a writer on 2026-12-09
+# (docs/LANES.md); the file is machine configuration, not project source, and
+# is left on disk rather than deleted.
+/.codex/
+
+# Scratch worlds and materials from the Juniors pilot, rebuilt on demand by
+# Tools/build_juniors_unreal_pilot.py. Under Content/, so every .uasset and
+# .umap here would otherwise land in LFS - experiments do not belong in
+# version history, and the tool that makes them does.
+/Content/LLK/Scratch/
