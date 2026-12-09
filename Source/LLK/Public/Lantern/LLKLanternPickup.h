@@ -5,6 +5,8 @@
 #include "LLKLanternPickup.generated.h"
 
 class ALLKCharacter;
+class UPointLightComponent;
+class USceneComponent;
 class UStaticMeshComponent;
 
 /**
@@ -35,6 +37,7 @@ class LLK_API ALLKLanternPickup : public AActor
 
 public:
 	ALLKLanternPickup();
+	virtual void SetActorHiddenInGame(bool bNewHidden) override;
 
 	/**
 	 * Give this lantern to a keeper. Server only, and once only.
@@ -56,10 +59,12 @@ public:
 	/**
 	 * Where the lantern is reached for.
 	 *
-	 * The body's bounds centre, not the actor origin. A lantern standing on
-	 * a tile has its pivot at the tile, and a line traced to that point ends
-	 * inside the floor - so an obstruction check aimed at the origin reports
-	 * the floor blocking the lantern, every time, from everywhere.
+	 * The housing's bounds centre, not the actor origin. A lantern standing
+	 * on a tile has its pivot at the tile, and a line traced to that point
+	 * ends inside the floor - so an obstruction check aimed at the origin
+	 * reports the floor blocking the lantern, every time, from everywhere.
+	 * The wand lies flat rather than standing, which makes the gap smaller
+	 * and the bug no less certain.
 	 */
 	UFUNCTION(BlueprintPure, Category = "LLK|Lantern")
 	FVector GetInteractionPoint() const;
@@ -86,10 +91,15 @@ public:
 
 protected:
 	/**
-	 * The lantern as it lies. Visual only - this is a prop on the floor, not
-	 * a light source, and it does not enter the gameplay light field. A
-	 * lantern that lit the room before it was picked up would answer the
-	 * question the opening is built to ask.
+	 * The lantern as it lay before the wand was authored: a scaled, tipped
+	 * cylinder. Kept because levels have it serialized with a non-uniform
+	 * transform, and it is still the map anchor the wand parts hang from;
+	 * shown only where the authored housing failed to load, so a missing
+	 * mesh leaves a visible prop rather than an empty floor.
+	 *
+	 * Visual only, like everything on this actor - a pickup is a prop, not
+	 * a light source, and it does not enter the gameplay light field.
+	 * PickupGlow is the one exception and is argued for where it is built.
 	 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LLK|Lantern")
 	TObjectPtr<UStaticMeshComponent> Body;
@@ -111,6 +121,24 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	void UpdatePickupPresentation();
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<USceneComponent> WandVisual;
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<UStaticMeshComponent> WandHousing;
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<UStaticMeshComponent> WandCell;
+
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<UStaticMeshComponent> WandBowl;
+
+	/** A small cosmetic spill. Gameplay light comes from the held wand. */
+	UPROPERTY(VisibleAnywhere, Category = "LLK|Lantern")
+	TObjectPtr<UPointLightComponent> PickupGlow;
+
 	/** Registered on BeginPlay, removed on EndPlay. Weak, so a destroyed
 	 *  pickup cannot keep itself alive in here. */
 	static TArray<TWeakObjectPtr<ALLKLanternPickup>> LivePickups;

@@ -3,6 +3,7 @@
 #include "Characters/LLKCharacter.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Animation/SkeletalMeshActor.h"
@@ -224,6 +225,24 @@ void ALLKOpeningGrille::StartDockCapture()
 	DockVoiceAttenuation->Attenuation.bSpatialize = true;
 	DockVoiceAttenuation->Attenuation.AttenuationShapeExtents = FVector(340.f, 0.f, 0.f);
 	DockVoiceAttenuation->Attenuation.FalloffDistance = 6100.f;
+	const UStaticMeshComponent* HaulerMesh = Captor->FindComponentByClass<UStaticMeshComponent>();
+	UStaticMesh* Cable = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	if (Cable && HaulerMesh)
+	{
+		for (int32 Index = 0; Index < Captives.Num(); ++Index)
+		{
+			UStaticMeshComponent* Line = NewObject<UStaticMeshComponent>(this);
+			Line->SetupAttachment(Root);
+			Line->SetMobility(EComponentMobility::Movable);
+			Line->SetStaticMesh(Cable);
+			Line->SetMaterial(0, HaulerMesh->GetMaterial(0));
+			Line->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Line->SetCanEverAffectNavigation(false);
+			Line->SetVisibility(false);
+			Line->RegisterComponent();
+			DockTowLines.Add(Line);
+		}
+	}
 }
 
 FVector ALLKOpeningGrille::SampleDockRoute(float Distance, FVector& Direction) const
@@ -284,7 +303,9 @@ void ALLKOpeningGrille::TickDockCapture(float DeltaSeconds)
 		if (AActor* Person = Captives[Index].Get())
 		{
 			FVector BodyDirection;
-			const FVector Track = SampleDockRoute(Travel - 105.f - 83.f * (Index / 2), BodyDirection);
+			const float BodyTravel = Travel - 110.f - 106.f * (Index / 2);
+			FVector Track = SampleDockRoute(BodyTravel, BodyDirection);
+			Track += BodyDirection * FMath::Min(0.f, BodyTravel);
 			const FVector Side = FVector::CrossProduct(FVector::UpVector, BodyDirection);
 			const float Struggle = FMath::Sin(DockGrabSeconds * 12.f + Index * 1.4f);
 			const FVector DragPoint = Track + Side * ((Index % 2 == 0 ? -1.f : 1.f) *
@@ -296,6 +317,19 @@ void ALLKOpeningGrille::TickDockCapture(float DeltaSeconds)
 			const float CaptureBlend = FMath::Clamp((DockGrabSeconds - .045f * Index) / .7f, 0.f, 1.f);
 			Person->SetActorLocationAndRotation(
 				FMath::Lerp(CaptiveStarts[Index], DragPoint, CaptureBlend), DragPose);
+			if (DockTowLines.IsValidIndex(Index) && CaptureBlend > .35f && Captor.IsValid())
+			{
+				const FVector TowPoint = Captor->GetActorLocation() - Direction * 64.f
+					+ Side * (Index % 2 == 0 ? -23.f : 23.f) + FVector(0.f, 0.f, 35.f);
+				const FVector Hitch = Person->GetActorLocation() + Direction * 34.f
+					+ FVector(0.f, 0.f, 15.f);
+				const FVector Cable = TowPoint - Hitch;
+				UStaticMeshComponent* Line = DockTowLines[Index];
+				Line->SetWorldLocationAndRotation((TowPoint + Hitch) * .5f,
+					FRotationMatrix::MakeFromZ(Cable).Rotator());
+				Line->SetWorldScale3D(FVector(.032f, .032f, Cable.Size() / 100.f));
+				Line->SetVisibility(true);
+			}
 		}
 	}
 	if (!DockScreams.IsEmpty() && DockGrabSeconds >= NextDockScream)
@@ -322,6 +356,10 @@ void ALLKOpeningGrille::TickDockCapture(float DeltaSeconds)
 			if (Person.IsValid()) Person->SetActorHiddenInGame(true);
 		}
 		if (Captor.IsValid()) Captor->SetActorHiddenInGame(true);
+		for (UStaticMeshComponent* Line : DockTowLines)
+		{
+			Line->SetVisibility(false);
+		}
 		bCaptureActive = false;
 		bCaptureFinished = true;
 		UE_LOG(LogLLK, Display, TEXT("Dock opening: capture complete at the far side of Boswell's."));

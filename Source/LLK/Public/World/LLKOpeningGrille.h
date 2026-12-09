@@ -6,6 +6,7 @@
 
 class APawn;
 class APointLight;
+class UStaticMeshComponent;
 class USoundAttenuation;
 class USoundBase;
 
@@ -86,6 +87,8 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USoundAttenuation> DockVoiceAttenuation;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> DockTowLines;
 	TArray<FVector> DockRoute;
 	TArray<float> DockRouteDistances;
 	float DockGrabSeconds = 0.f;

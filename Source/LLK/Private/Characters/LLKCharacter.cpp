@@ -22,6 +22,7 @@
 #include "Lantern/LLKLanternFeel.h"
 #include "Lantern/LLKLanternComponent.h"
 #include "Lantern/LLKLanternLightComponent.h"
+#include "Lantern/LLKLanternWandVisual.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Characters/LLKClimbComponent.h"
 #include "Enemies/LLKHearing.h"
@@ -144,23 +145,14 @@ namespace
 		TEXT("pool. A look test for the Present verb; nothing reads it."),
 		ECVF_Cheat);
 
-	/**
-	 * Which housing the keeper is holding, for choosing one.
-	 *
-	 * 0 is the hurricane lamp of rows 101-103, which `docs/THE-LANTERN.md`
-	 * says the device is not. 1 is the lens head, 2 the louvred slab, 3 the
-	 * caged core - three answers to the same question, which is how a sealed
-	 * cell makes its four verbs legible in a hand. A cheat, and temporary:
-	 * two of these get deleted the moment Chris picks one.
-	 */
+	/** The modeled inspection wand is the carried housing. The other forms
+	 * remain available through this cheat for visual comparisons. */
 	TAutoConsoleVariable<int32> CVarLLKLanternForm(
 		TEXT("llk.Lantern.Form"),
-		0,
-		TEXT("Which lantern housing to show: 0 the current lamp, 1 lens head, ")
+		6,
+		TEXT("Which lantern housing to show: 0 hurricane lamp, 1 lens head, ")
 		TEXT("2 louvred slab, 3 caged core, 4 armillary, 5 inspection wand in ")
-		TEXT("primitives, 6 the same wand from authored masters. ")
-		TEXT("For choosing one; the ")
-		TEXT("ones that lose are going to be deleted."),
+		TEXT("primitives, 6 modeled inspection wand (default)."),
 		ECVF_Cheat);
 
 	/**
@@ -437,17 +429,13 @@ ALLKCharacter::ALLKCharacter()
 	const ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(
 		TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	const ConstructorHelpers::FObjectFinder<UMaterialInterface> LanternCoreMaterial(
-		TEXT("/Game/LLK/Materials/MI_LLK_LanternCore_Working.MI_LLK_LanternCore_Working"));
+		LLKLanternWandVisual::CoreMaterial);
 	// The sigil plate. Optional by construction: a missing asset leaves the
 	// lantern throwing a plain pool rather than failing to build a keeper.
-	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandBody(
-		TEXT("/Game/LLK/Lantern/SM_LLK_LanternWand_Body.SM_LLK_LanternWand_Body"));
-	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandCell(
-		TEXT("/Game/LLK/Lantern/SM_LLK_LanternWand_Cell.SM_LLK_LanternWand_Cell"));
-	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandBlade(
-		TEXT("/Game/LLK/Lantern/SM_LLK_LanternWand_Blade.SM_LLK_LanternWand_Blade"));
-	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandBowl(
-		TEXT("/Game/LLK/Lantern/SM_LLK_LanternWand_Bowl.SM_LLK_LanternWand_Bowl"));
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandBody(LLKLanternWandVisual::BodyAsset);
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandCell(LLKLanternWandVisual::CellAsset);
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandBlade(LLKLanternWandVisual::BladeAsset);
+	const ConstructorHelpers::FObjectFinder<UStaticMesh> WandBowl(LLKLanternWandVisual::BowlAsset);
 
 	const ConstructorHelpers::FObjectFinder<UMaterialInterface> LanternSigilMaterial(
 		TEXT("/Game/LLK/Materials/M_LLK_LanternSigil.M_LLK_LanternSigil"));

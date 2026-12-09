@@ -1,10 +1,14 @@
 #include "Lantern/LLKLanternPickup.h"
 
 #include "Characters/LLKCharacter.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "LLK.h"
 #include "Lantern/LLKLanternComponent.h"
+#include "Lantern/LLKLanternWandVisual.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
+#include "UObject/ConstructorHelpers.h"
 
 TArray<TWeakObjectPtr<ALLKLanternPickup>> ALLKLanternPickup::LivePickups;
 
@@ -21,6 +25,82 @@ ALLKLanternPickup::ALLKLanternPickup()
 	// query, and a pickup that also blocks the player is a pickup you can
 	// get stuck on in a doorway.
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	WandVisual = CreateDefaultSubobject<USceneComponent>(TEXT("WandVisual"));
+	WandVisual->SetupAttachment(Body);
+	// The old prop was a scaled, tipped cylinder. Keep its map anchor but give
+	// the model its own full-size floor pose.
+	WandVisual->SetAbsolute(false, true, true);
+
+	static const ConstructorHelpers::FObjectFinder<UStaticMesh> HousingMesh(LLKLanternWandVisual::BodyAsset);
+	static const ConstructorHelpers::FObjectFinder<UStaticMesh> CellMesh(LLKLanternWandVisual::CellAsset);
+	static const ConstructorHelpers::FObjectFinder<UStaticMesh> BladeMesh(LLKLanternWandVisual::BladeAsset);
+	static const ConstructorHelpers::FObjectFinder<UStaticMesh> BowlMesh(LLKLanternWandVisual::BowlAsset);
+	static const ConstructorHelpers::FObjectFinder<UMaterialInterface> Core(LLKLanternWandVisual::CoreMaterial);
+	const auto AddPart = [this](FName Name, UStaticMesh* Mesh, const FVector& Location)
+	{
+		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Part->SetupAttachment(WandVisual);
+		Part->SetStaticMesh(Mesh);
+		Part->SetRelativeLocation(Location);
+		Part->SetCollisionProfileName(TEXT("NoCollision"));
+		Part->SetCanEverAffectNavigation(false);
+		return Part;
+	};
+
+	WandHousing = AddPart(TEXT("WandHousing"), HousingMesh.Object, FVector(0., 0., -1.));
+	WandCell = AddPart(TEXT("WandCell"), CellMesh.Object, FVector(1.8, 0., -1.));
+	WandBowl = AddPart(TEXT("WandBowl"), BowlMesh.Object, FVector(8.3, 0., -1.));
+	for (UStaticMeshComponent* Part : {WandCell.Get(), WandBowl.Get()})
+	{
+		if (Core.Succeeded())
+		{
+			Part->bDisallowNanite = true;
+			Part->SetMaterial(0, Core.Object);
+		}
+		Part->SetCastShadow(false);
+	}
+	// The same nine leaves and working aperture as the held model.
+	for (int32 Index = 0; Index < 9; ++Index)
+	{
+		const FRotator Rotation(0., 0., 40. * Index);
+		const FVector Offset = Rotation.RotateVector(FVector(0., 1.75, 0.));
+		UStaticMeshComponent* Blade = AddPart(*FString::Printf(TEXT("WandBlade_%d"), Index),
+			BladeMesh.Object, FVector(9.1, 0., -1.) + Offset);
+		Blade->SetRelativeRotation(Rotation);
+	}
+
+	// A cell on standby, not a lamp left burning.
+	//
+	// This component overrides an earlier decision that the pickup must emit
+	// nothing at all, on the grounds that "a lantern that lit the room before
+	// it was picked up would answer the question the opening is built to ask".
+	// That objection is right about the room and wrong about the object: a
+	// sealed cell with no standby trace is not findable in an unlit store, and
+	// the opening cannot ask its question about a lantern the player never
+	// locates. So the spill is deliberately too small to light anything -
+	// 0.4 candela dying inside a metre - and it is a landmark, not
+	// illumination. GetLitLightSources never sees it; the gameplay light field
+	// reads only the held wand's LanternAnchor.
+	//
+	// The colour is data/lantern.json's authored warmColor and not an invented
+	// one. That file gives the reason: warm "because every other light in this
+	// game is the storm, and the keeper's lantern should read as the one human
+	// thing in the building". An ember orange would also undo
+	// docs/THE-LANTERN.md - this device is a sealed inspection cell, and a
+	// flame colour on it is the oil-lamp reading coming back in through a
+	// prop light.
+	PickupGlow = CreateDefaultSubobject<UPointLightComponent>(TEXT("PickupGlow"));
+	PickupGlow->SetupAttachment(WandVisual);
+	PickupGlow->SetRelativeLocation(FVector(1.8, 0., 11.));
+	PickupGlow->SetMobility(EComponentMobility::Movable);
+	PickupGlow->IntensityUnits = ELightUnits::Candelas;
+	PickupGlow->SetIntensity(.4f);
+	PickupGlow->SetLightColor(FLinearColor(1.f, .82f, .56f));
+	PickupGlow->SetAttenuationRadius(95.f);
+	PickupGlow->SetSourceRadius(3.f);
+	PickupGlow->SetIndirectLightingIntensity(0.f);
+	PickupGlow->SetCastShadows(false);
 }
 
 void ALLKLanternPickup::GetLifetimeReplicatedProps(
@@ -33,6 +113,36 @@ void ALLKLanternPickup::GetLifetimeReplicatedProps(
 void ALLKLanternPickup::BeginPlay()
 {
 	Super::BeginPlay();
+	if (WandHousing->GetStaticMesh())
+	{
+		const FVector Anchor = Body->GetStaticMesh() ? Body->Bounds.Origin : GetActorLocation();
+		WandVisual->SetWorldRotation(FRotator(0., GetActorRotation().Yaw, -20.));
+		WandVisual->SetWorldLocation(Anchor);
+		FVector Adjustment = Anchor - WandHousing->Bounds.Origin;
+		FHitResult Floor;
+		const FCollisionQueryParams Params(SCENE_QUERY_STAT(LLKWandFloor), false, this);
+		if (GetWorld()->LineTraceSingleByChannel(Floor, Anchor + FVector(0., 0., 16.),
+			Anchor - FVector(0., 0., 52.), ECC_Visibility, Params))
+		{
+			const double Bottom = WandHousing->Bounds.Origin.Z - WandHousing->Bounds.BoxExtent.Z;
+			Adjustment.Z = Floor.ImpactPoint.Z + 1. - Bottom;
+		}
+		WandVisual->AddWorldOffset(Adjustment);
+
+		for (UStaticMeshComponent* Part : {WandCell.Get(), WandBowl.Get()})
+		{
+			if (UMaterialInstanceDynamic* Glow = Part->CreateDynamicMaterialInstance(0))
+			{
+				float Emissive = 0.f;
+				if (Glow->GetScalarParameterValue(TEXT("CoreEmissive"), Emissive))
+				{
+					Glow->SetScalarParameterValue(TEXT("CoreEmissive"),
+						Emissive * (Part == WandCell ? .28f : .12f));
+				}
+			}
+		}
+	}
+	UpdatePickupPresentation();
 	LivePickups.AddUnique(this);
 }
 
@@ -71,6 +181,10 @@ TArray<ALLKLanternPickup*> ALLKLanternPickup::GetLivePickups(const UWorld* World
 
 FVector ALLKLanternPickup::GetInteractionPoint() const
 {
+	if (HasActorBegunPlay() && WandHousing->GetStaticMesh())
+	{
+		return WandHousing->Bounds.Origin;
+	}
 	if (Body != nullptr)
 	{
 		return Body->Bounds.Origin;
@@ -130,13 +244,31 @@ bool ALLKLanternPickup::GrantTo(ALLKCharacter* Keeper)
 
 void ALLKLanternPickup::OnRep_Taken()
 {
-	// Hidden rather than destroyed. The opening may want the lantern to
-	// stop being on the floor without the actor leaving the level - a beat
-	// that returns to the same spot, a shot that frames where it was - and
-	// an actor that destroyed itself cannot do either. Whoever authors the
-	// opening can destroy it if they would rather.
-	if (Body != nullptr)
+	// Hidden rather than destroyed. The opening may want the lantern to stop
+	// being on the floor without the actor leaving the level - a beat that
+	// returns to the same spot, a shot that frames where it was - and an
+	// actor that destroyed itself cannot do either.
+	UpdatePickupPresentation();
+}
+
+void ALLKLanternPickup::SetActorHiddenInGame(bool bNewHidden)
+{
+	const bool bChanged = IsHidden() != bNewHidden;
+	Super::SetActorHiddenInGame(bNewHidden);
+	if (bChanged)
 	{
-		Body->SetVisibility(!bTaken);
+		UpdatePickupPresentation();
 	}
+}
+
+void ALLKLanternPickup::UpdatePickupPresentation()
+{
+	const bool bShowWand = !bTaken && !IsHidden() && WandHousing->GetStaticMesh();
+	Body->SetVisibility(!bTaken && !WandHousing->GetStaticMesh());
+	// Propagating, so PickupGlow follows the housing it belongs to. This is
+	// the only place the standby spill is turned on or off: taken, hidden or
+	// missing its mesh, the pickup goes dark in the same statement that takes
+	// the wand away. A second switch somewhere else is how you get a glow
+	// hanging in the air over a lantern that is already in the keeper's hand.
+	WandVisual->SetVisibility(bShowWand, true);
 }
