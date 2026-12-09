@@ -1,6 +1,8 @@
-# Handoff to Grok — hinge the iris leaves
+# Hinge the iris leaves
 
-Written 2026-12-01 by Claude, after landing the authored wand in `d60345f`.
+Written 2026-12-01 as a handoff to Grok, after landing the authored wand in
+`d60345f`; taken back in-house 2026-12-09 and renamed from
+`HANDOFF-GROK-LANTERN-IRIS.md`.
 The wand's iris is nine authored leaves and it is placed with the wrong
 motion: the leaves are *pushed off the axis* to open, where a real iris
 *rotates each leaf about a pivot on the rim*. At Hooded it reads correctly.
@@ -11,29 +13,30 @@ is below and the acceptance criteria are measurable from stills.
 
 ---
 
-## A lane question Chris has to settle first
+## Status, 2026-12-09: this is no longer a handoff
 
-`docs/LANES.md` gives Grok **the narrative set only** — `QUESTS.md`,
-`CAMPAIGN-SHAPE.md`, `PROGRESSION-GAP.md`, `REWARDS.md`, `SPINE.md`,
-`THE-WORK.md`, `THE-HARD-RUN.md` — and says in as many words: *"A story that
-needs a rule files a handoff row, never a number and never a C++ change."*
+Chris: *"its only you now. you are the solo creator of the game at this
+point."* Grok has stopped being a writer, so the lane question this document
+opened with — widen his lane, or have him return the maths for me to wire — is
+answered by there being nobody to ask. **The work below is mine.** Nothing in
+the geometry, the three stops or the acceptance criteria changes; only who does
+it, and that the two-step version is now one step.
 
-The work below is in `Source/LLK/Private/Characters/LLKCharacter.cpp`
-(Claude's lane) and `Tools/generate_lantern_wand.py` (Codex's lane). So one of
-these has to be true before anybody starts:
+Renamed but not rewritten, and `docs/HANDOFFS.md` keeps its rows filed under
+Grok pointing here, because the spec is good: it was written to be
+answerable without touching the repository, which means it states the geometry
+explicitly instead of gesturing at the code. That is worth more now, not less.
 
-1. **Chris widens Grok's lane** for this one job, and says so in the thread —
-   the lanes have already drifted today, since the row 104 docs were written
-   by another writer in `docs/**`, which the table gives to Claude.
-2. **Or Grok returns the maths and the numbers** — the pivot radius, the three
-   leaf angles, and a Python function that produces a leaf pose from an
-   aperture radius — and Claude wires it. This needs no lane change at all and
-   is the smaller ask.
-
-Option 2 is the one this handoff is written to be answerable with. Everything
-in **What to deliver** can be produced without touching the repository.
-
----
+**One thing the handoff framing was hiding, found while taking this over.** The
+push-not-hinge placement exists in *two* places, not one. The form-6 block in
+`LLKCharacter.cpp` has it, and `ALLKLanternPickup`'s constructor now has its
+own copy — nine blades, `FRotator(0, 0, 40 * Index)`, offset by
+`RotateVector(FVector(0, 1.75, 0))`, hardcoded to the Working aperture because
+a lantern on the floor has no dial. A spec handed to an outside party would
+have fixed the held wand and left the one on the floor scattering its leaves,
+and the stills in the acceptance criteria below would all have passed. Both
+sites get the hinge, and the pickup's copy should call the same function rather
+than repeat the arithmetic.
 
 ## Where it is now
 
@@ -117,9 +120,9 @@ in this job may touch them. See `docs/LANTERN-LOOKDEV.md`.
 
 ---
 
-## What to deliver
+## What to build
 
-Answerable without touching the repository:
+In this order, because each step is checkable before the next:
 
 1. **`Rp`**, the pivot circle radius, and the pivot angle for leaf *k* given
    nine leaves. State whether the leaves sit on the plane x = 9.1 or want
@@ -137,8 +140,9 @@ Answerable without touching the repository:
    do they still overlap at Hooded, or does the ring open gaps? If they open
    gaps, say what span the leaf needs instead and I will re-author it.
 
-Optional, and only if Chris widens the lane: wire it into the form-6 block and
-`build_blade()` directly, under the rules below.
+Then wire it into both placement sites and `build_blade()`, under the rules
+below. The pickup's nine blades call the same function as the held wand's, at
+the Working aperture, rather than carrying a second copy of the arithmetic.
 
 ---
 
@@ -171,10 +175,9 @@ Repeat with `Iris 1` and `Iris 2`. Then:
 - **Cosmetic only.** `data/lantern.json` is untouched; so are reach, cone,
   detectability, `ResolvedRules` and `LanternAnchor`. The light field reads
   `LanternAnchor` and nothing here goes near it.
-- **One writer per file.** If the lane is widened, `LLKCharacter.cpp` and
-  `generate_lantern_wand.py` are yours for the duration and nobody else edits
-  them; say when you are done. Do not edit any other file in `docs/` — row 104
-  and `LANTERN-LOOKDEV.md` are already held.
+- **One writer per file**, which is now trivially satisfied for the source and
+  still binding on `Content/`: the four `SM_LLK_LanternWand_*` assets get
+  reimported, and Chris may have the editor open on them.
 - **Regenerate, never hand-edit the OBJ.** `assets/models/lantern/*.obj` are
   generated output. Change `Tools/generate_lantern_wand.py` and run it, then
   `Tools/run_editor_python.ps1 -Script Tools/import_lantern_wand.py` with the

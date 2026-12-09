@@ -1,5 +1,30 @@
 # Lanes — who owns what on the Unreal build
 
+**Ownership notice, 2026-12-09. There are two parties now, not four.** Chris:
+*"its only you now. you are the solo creator of the game at this point."*
+Codex and Grok have stopped being writers. Every path either of them owned
+transfers to Claude, which is recorded in the table below rather than left to
+be inferred from an absence.
+
+What that changes and what it does not:
+
+- **The one-writer rule survives, and it is not ceremonial.** Chris still
+  authors `Content/`, still presses Play and still owns the numbers. Two
+  writers in one binary asset is still a winner and a silently destroyed
+  afternoon; the parties are fewer, the merge behaviour of a `.uasset` is
+  unchanged.
+- **The handoff channel to Codex and Grok is gone, so there is nowhere to
+  defer to.** Previously a tooling gap or a build-config change was written
+  down for its owner. Now the owner is me, and a thing written down and not
+  done is just an open item with better manners. Anything that would have been
+  a handoff row to either of them is work.
+- **The handoff channel to Chris is unchanged and matters more.** Art
+  direction, balance values, anything published, anything legal, and anything
+  whose acceptance criterion is "it plays well" still end with him.
+- **Nothing in this file's history is being deleted.** The breach note, the
+  review-findings rule and the four-party ledger stay as written. They record
+  how the repo got here and what the rules were when the work was done.
+
 **Current-scope notice, 2026-11-14:** file ownership and the one-writer rule
 remain active. This file's multiplayer responsibility, host/client proofs,
 extraction examples and related schedule were written for the superseded raid
@@ -12,9 +37,10 @@ codex. Keep specific lanes. And responsibility. Everything accounted for."
 This **replaces `COORDINATION.md`** for all Unreal work. That file still governs
 the frozen Roblox archive and nothing else (`docs/DECISIONS.md` rows 1, 33).
 
-Four parties since 2026-11-05, when Chris ratified a lane for Grok (row 83);
-three before that. One owner per path, no exceptions, and the reason is harsher
-in Unreal than it was in Roblox — see the next section before reading the table.
+Three parties at the start, four from 2026-11-05 when Chris ratified a lane for
+Grok (row 83), **two from 2026-12-09** — Chris and Claude. One owner per path,
+no exceptions, and the reason is harsher in Unreal than it was in Roblox — see
+the next section before reading the table.
 
 ---
 
@@ -56,18 +82,18 @@ Three consequences, and they shape every lane below:
 | --- | --- | --- |
 | `Content/**` — authored assets | **Assigned single writer** | Chris owns art direction and may author any asset. An agent may own one explicitly assigned greybox `.umap` through MCP; never two writers on one binary asset at once. Gameplay logic stays in C++ |
 | `Source/LLK/**` — runtime module | **Claude** | Gameplay systems in C++: storm charge, lantern, loot, burden, extraction, enemies, the ladder, save data |
-| `Source/LLKEditor/**` — editor module | **Codex** | Importers, commandlets, editor tooling, graybox generation, validation |
-| `Source/*.Target.cs`, `Source/**/*.Build.cs` | **Codex** | Build configuration, module dependencies, plugin enables |
-| `Config/*.ini` | **Codex** | Engine, input, packaging, Steam config. Gameplay numbers never live here — they live in `data/` |
-| `Tools/**` | **Codex** | Python editor scripts, the test runner, local build scripts |
-| `.github/workflows/**` | **Codex** | CI |
+| `Source/LLKEditor/**` — editor module | **Claude** (was Codex, 2026-12-09) | Importers, commandlets, editor tooling, graybox generation, validation |
+| `Source/*.Target.cs`, `Source/**/*.Build.cs` | **Claude** (was Codex, 2026-12-09) | Build configuration, module dependencies, plugin enables |
+| `Config/*.ini` | **Claude** (was Codex, 2026-12-09) | Engine, input, packaging, Steam config. Gameplay numbers never live here — they live in `data/` |
+| `Tools/**` | **Claude** (was Codex, 2026-12-09) | Python editor scripts, the test runner, local build scripts. Note the 2026-10-29 breach below: it is now moot, and the reasoning behind it is still worth reading |
+| `.github/workflows/**` | **Claude** (was Codex, 2026-12-09) | CI |
 | `data/*.json` | **Claude** schema, **Chris** values | Unchanged from the Roblox project and deliberately so. See "The data pipeline" |
 | `tests/**` | **Claude** | Data and schema tests that need no engine |
 | `Source/LLK/Private/Tests/**` | **Claude** | Unreal automation tests for gameplay rules. `Private/Tests`, not `Tests` - the table named a directory that has never existed, corrected 2026-10-29 |
 | `docs/**` — except the narrative set below | **Claude** | Design docs, findings, traps, the decision log, `HANDOFFS.md`, this file. Chris ratifies; Codex reads |
-| `docs/QUESTS.md`, `CAMPAIGN-SHAPE.md`, `PROGRESSION-GAP.md`, `REWARDS.md`, `SPINE.md`, `THE-WORK.md`, `THE-HARD-RUN.md` | **Grok** | The narrative set, carved out of `docs/**` on 2026-11-05 by row 83; `THE-HARD-RUN.md` moved out of `WORLD-SYSTEMS-BOARD.md` the same day, which is what closed the two-writer seam that ratification left open. Quests, story, progression, rewards, and the hard-run research. **A story that needs a rule files a handoff row, never a number and never a C++ change** — values stay in `data/*.json`, Chris's. The story may ask for a mechanic; it does not get to specify one |
-| `*.uproject` | **Codex** | It is text, it is build configuration, and it must have exactly one owner |
-| `.gitignore`, `.gitattributes`, LFS config | **Codex** | One owner, because getting this wrong commits 40GB of cache |
+| `docs/QUESTS.md`, `CAMPAIGN-SHAPE.md`, `PROGRESSION-GAP.md`, `REWARDS.md`, `SPINE.md`, `THE-WORK.md`, `THE-HARD-RUN.md` | **Claude** (was Grok, 2026-12-09) | The narrative set, carved out of `docs/**` on 2026-11-05 by row 83; `THE-HARD-RUN.md` moved out of `WORLD-SYSTEMS-BOARD.md` the same day, which is what closed the two-writer seam that ratification left open. Quests, story, progression, rewards, and the hard-run research. **A story that needs a rule files a handoff row, never a number and never a C++ change** — values stay in `data/*.json`, Chris's. The story may ask for a mechanic; it does not get to specify one. **2026-12-09: this guard now points at me from both ends, which is the one transfer on this list that loses something real.** It was enforceable because the party who wanted the beat and the party who owned the number were different people. They are not any more, so it stops being a lane rule and becomes a discipline: a story reason is never sufficient justification for a value in `data/*.json`, and anything the fiction wants from the numbers still goes to Chris, who owns them (row 55). If a balance value ever changes in the same commit as the story that wanted it, that is the failure this row was built to prevent |
+| `*.uproject` | **Claude** (was Codex, 2026-12-09) | It is text, it is build configuration, and it must have exactly one owner |
+| `.gitignore`, `.gitattributes`, LFS config | **Claude** (was Codex, 2026-12-09) | One owner, because getting this wrong commits 40GB of cache. Exercised the same day: the twelve store walkthrough videos are ignored rather than committed, because `*.mp4` is an LFS pattern and 1.7 GB of it would undo most of the 19 GB reclaim of 2026-11-03 |
 | `src/**`, `default.project.json`, `COORDINATION.md` | **nobody** | Frozen Roblox archive. Row 33. Read for reference, never edit |
 
 **If you need a change outside your lane, write it down for the owner rather
@@ -107,19 +133,19 @@ deliberately exhaustive, because every one of these has sunk a small project.
 | --- | --- | --- |
 | **Networking topology** | Claude | Co-op retrofitted onto single-player code. Decided now, not later: see "Multiplayer" below |
 | **Save format and migration** | Claude | A playtest that invalidates everyone's save and cannot be rolled forward |
-| **Performance budget** | Codex | Finding out at M4 that the store runs at 22fps on a tester's machine |
-| **Input and rebinding** | Codex | Enhanced Input added late, after every action is hardcoded |
+| **Performance budget** | Claude | Finding out at M4 that the store runs at 22fps on a tester's machine |
+| **Input and rebinding** | Claude | Enhanced Input added late, after every action is hardcoded |
 | **Audio bus structure** | Chris | Mixing a horror game with no busses, where the lantern click is louder than the Warden |
 | **Accessibility** | Claude writes it, Chris signs it off | `DECISIONS.md` row 16 is already LOCKED: every enemy telegraphs with sound before sight, distinguishably. That is a build requirement, not polish, and it needs a visual channel too |
 | **Asset provenance** | Chris | Row 24: everything we ship, we own. On Steam this is a legal exposure, not a principle. Every asset needs a recorded source |
 | **Trademark and real-world names** | Claude flags, Chris decides | Rows 18 and 19. No real town, no real fraternal order, no real store names. A Steam store page is published; a Roblox place was not |
-| **Build and packaging** | Codex | "It works in the editor" shipping to a tester who cannot launch it |
-| **Crash reporting and logs** | Codex | A tester says "it crashed" and there is nothing to read |
+| **Build and packaging** | Claude | "It works in the editor" shipping to a tester who cannot launch it |
+| **Crash reporting and logs** | Claude | A tester says "it crashed" and there is nothing to read |
 | **Playtest logistics** | Chris | Row 37: the Playtest child app, the builds, the testers, the questions asked |
 | **Playtest instrumentation** | Claude | Row 3's question answered with opinions instead of data. The Roblox A1 slice was written for this and never built |
 | **Store page, copy, capsule art** | Chris | Nobody else can; it is published under his publisher account |
 | **The decision log** | Claude | The reason this platform change cost two days of docs instead of two weeks of argument |
-| **The spend side of the loop** | Grok | Row 83's first assignment. `PROGRESSION-GAP.md` has been open since 2026-10-26 — a finished run pays out and there is nothing to spend it on, while materials accumulate in every profile. That is the gap between a loop and a game, it is pure design, and it needs no engine |
+| **The spend side of the loop** | Claude | Row 83's first assignment. `PROGRESSION-GAP.md` has been open since 2026-10-26 — a finished run pays out and there is nothing to spend it on, while materials accumulate in every profile. That is the gap between a loop and a game, it is pure design, and it needs no engine |
 
 ---
 
@@ -172,7 +198,21 @@ not live in C++ constants. One source, one owner, one diff.
 
 ---
 
-## How the three of us actually hand off
+## How the handoffs work
+
+**Two of the five channels below no longer have a party at the far end.**
+Claude → Codex and Grok → Claude are kept because they record how the repo was
+built and what was promised to whom, and because `docs/HANDOFFS.md` still has
+rows filed under both names that need closing rather than deleting. From
+2026-12-09 the live channels are Claude → Chris, Chris → Claude, and the two
+rules that were never about parties at all: review findings are read at HEAD,
+and a closure is written where the finding lives.
+
+The one that needs restating, because losing it is the real cost of going solo:
+**a finding used to be handed to someone who had to agree with it.** Now there
+is nobody to disagree, so the check has to come from a build, a test or a still
+rather than from a second opinion. Where an acceptance criterion is "it plays
+well", it still ends with Chris — that has not changed and must not.
 
 - **Claude → Chris:** a C++ class that needs a mesh, a sound or a level
   placement is landed with the class complete and a written note saying exactly

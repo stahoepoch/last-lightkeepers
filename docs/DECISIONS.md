@@ -1017,3 +1017,39 @@ and the open questions (how much ring, whether the shutter covers the
 lattice window, whether the glyphs are a learnable alphabet, and the stowed
 pose) are in `docs/LANTERN-LOOKDEV.md`. The concept page is
 [Lantern look: the Iris wand hybrid](https://cursor.com/canvas/store-cd8a541e-9f52-44c9-8a64-77b5e5547bac/dc74394b-0396-44ab-b602-0c137579513c).
+
+---
+
+## Row 107 — the project is solo
+
+| # | Decision | Status | Source | Notes |
+| --- | --- | --- | --- | --- |
+| 107 | **One creator. Codex and Grok are no longer writers; every path they owned transfers to Claude, and Chris keeps art direction, balance values, and everything published.** | LOCKED | **Chris, 2026-12-09** | Chris: *"its only you now. you are the solo creator of the game at this point. anything outstanding needs looked at and swallowed."* |
+
+What this row changes, recorded here because the next reader of `LANES.md`
+will want the reason and not only the table:
+
+- **Lanes transfer, the one-writer rule does not retire.** `Tools/**`,
+  `Source/LLKEditor/**`, `Config/*.ini`, `*.Build.cs`, `*.uproject`, CI, the
+  LFS and ignore configuration, and the seven narrative documents are Claude's
+  from this date. `Content/**` still gives each binary asset one active writer,
+  because `.uasset` and `.umap` still do not merge and Chris still authors
+  assets. Row 41 is untouched.
+- **Row 55 is untouched and is now the only unchanged lane.** Claude owns the
+  schema of `data/*.json`; Chris owns the numbers. This matters more rather
+  than less, because the guard that used to stop a story from setting a balance
+  value was that the story and the number had different owners.
+- **Two ledger sections lost their far end.** Fifteen open rows in
+  `HANDOFFS.md` were filed for Codex (twelve) and Grok (three). They are
+  reassigned, not closed. Three were blocked on ownership rather than on work
+  and are now unblocked: **X7** closed the same hour (`FLEET.md`'s rival lane
+  table is a pointer now, which also satisfies **P4**), **X8** needs a decision
+  on tracking the four generated LFS hooks, and **X11** — every map-saving tool
+  in `Tools/` silently destroying the navmesh — is the most expensive one to
+  leave open, because it reverts after every dressing run.
+- **What is actually lost is the second opinion.** Every rule in `LANES.md`
+  about handing a finding to its owner existed because the owner could
+  disagree. Nothing can contradict a solo writer except a build, a test, or a
+  still — so from this date a claim that closes on evidence is worth more than
+  one that closes on reasoning, and the acceptance criteria that read "it plays
+  well" still end with Chris, who is the only one who can press Play.

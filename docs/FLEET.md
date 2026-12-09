@@ -57,20 +57,36 @@ paraphrase is how a locked decision gets quietly softened.
 
 ## Lanes, Unreal build
 
-Proposed. The pattern is: **one active writer per artifact**, which is
-`DECISIONS.md` row 41 generalized from `Content/` to everything.
+**This table is gone, and `docs/LANES.md` is the only lane table. Closed
+2026-12-09, which closes `HANDOFFS.md` row X7.**
 
-| Artifact | Active writer | Others may |
-| --- | --- | --- |
-| `Source/` C++ | Codex | read, propose a handoff |
-| `Content/` authored assets | whoever Chris named for that asset (row 41) | read |
-| Maps | Codex, or the MCP session when it is a measurement rig | read |
-| `data/*.json` balance values | **Chris only** | propose with reasoning |
-| `tests/` | the author of the system under test | add a test that fails |
-| `docs/DECISIONS.md` | Chris | propose a row |
-| `docs/WORLD-SYSTEMS-BOARD.md` | append-only, anyone | never rewrite another's entry |
-| the narrative set: `docs/QUESTS.md`, `CAMPAIGN-SHAPE.md`, `PROGRESSION-GAP.md`, `REWARDS.md`, `SPINE.md`, `THE-WORK.md`, `THE-HARD-RUN.md` | **Grok** (`DECISIONS.md` row 83) | read, and file a finding as a row under Grok in `HANDOFFS.md`. **Never an edit** — this row exists because the board rule above was ambiguous about exactly that, and the ambiguity was live |
-| Everything else in `docs/` | anyone, append-first | correct with a dated banner, not a deletion |
+X7 filed the problem on 2026-11-05: the table that stood here disagreed with
+`LANES.md` about who owned the runtime module and the maps — it said `Source/`
+C++ was Codex's and maps were *"Codex, or the MCP session"*, while `LANES.md`
+said `Source/LLK/**` was Claude's and `M9` had already moved
+`LLK_Boswells_FirstRun` to Claude under row 41. Both files are authority tier 3
+in `README.md`, so neither won by rank, and this is the document two writers
+consult before deciding whether they may edit a file.
+
+It stayed open for a month for a good reason: deleting these rows reassigns
+ownership on paper, and that was Chris's to do. He did it on 2026-12-09 —
+*"its only you now. you are the solo creator of the game at this point"* — so
+there is no longer a disagreement to adjudicate, only a stale draft to remove.
+
+**The pattern it was trying to state survives and is worth keeping in one
+line:** one active writer per artifact, which is `DECISIONS.md` row 41
+generalized from `Content/` to everything. That rule lives in `LANES.md` with
+the reasoning attached. Two of this table's rows said something `LANES.md` did
+not, and both are carried over rather than lost:
+
+- **`docs/WORLD-SYSTEMS-BOARD.md` is append-only — never rewrite another's
+  entry.** This is the rule that `35d73c2` broke by substitution, and G3 closed
+  by moving the section out. It still governs the board.
+- **`data/*.json` balance values are Chris's only.** Already `LANES.md`'s row
+  55 and restated here because it is the one lane that did not change on
+  2026-12-09.
+
+For the live table, see `docs/LANES.md`.
 
 **Balance values are Chris's and always have been.** `data/lantern.json`
 carries four "Chris's call" notes, one of which removed the lantern's fuel
