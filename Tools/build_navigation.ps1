@@ -3,8 +3,18 @@ param(
     [string]$Map = "/Game/LLK_Boswells_OpeningPass",
     [string]$EngineRoot = "C:\Program Files\Epic Games\UE_5.8",
     [string]$Project = "",
-    [int]$BootTimeoutSeconds = 300
+    [int]$BootTimeoutSeconds = 300,
+    [switch]$ProveOnly
 )
+
+# -ProveOnly skips the build and runs only the boot proof, which is the half
+# that actually answers the question. Added 2026-12-09, when the rebuild moved
+# into `run_editor_python.ps1` (X11) and this script's own byte-identical check
+# started firing as a FALSE FAILURE: a map whose navigation was just rebuilt
+# resaves to the same bytes, and "the map is byte-identical, so nothing was
+# built" is exactly wrong in that case - nothing needed building. Use
+# -ProveOnly to read the tile count out of a running game without touching the
+# map.
 
 # Build Recast navigation into a map and then PROVE it from a running game.
 #
@@ -68,6 +78,10 @@ function Get-MapState {
 $before = Get-MapState
 "build_navigation: $leaf before = $($before.Bytes) bytes, SHA256 $($before.Hash.Substring(0,16))"
 
+if ($ProveOnly) {
+    "build_navigation: -ProveOnly, so the map is not touched. Booting to read the tile count."
+}
+else {
 $iniOverride = "-ini:Engine:[/Script/NavigationSystem.NavigationSystemV1]:bWaitForAsyncLoadingBeforeBuildingNavigationAutomatically=False"
 $resaveArgs = @(
     "`"$projectPath`"",
@@ -90,7 +104,8 @@ $delta = $after.Bytes - $before.Bytes
 "build_navigation: delta = $delta bytes"
 
 if ($after.Hash -eq $before.Hash) {
-    throw "build_navigation: the map is byte-identical, so nothing was built. Check the log for 'navigation build is locked'."
+    throw "build_navigation: the map is byte-identical, so nothing was built. Check the log for 'navigation build is locked'. If navigation was ALREADY built - run_editor_python.ps1 now rebuilds after every map save - this is a false failure and -ProveOnly is what you want."
+}
 }
 
 # The boot log is the test. ALLKTestGameMode::ReportThreatReachability counts
@@ -138,4 +153,10 @@ if ($bad) {
     exit 1
 }
 "build_navigation: OK - navigation is built and the game can see it."
-"build_navigation: commit $leaf now. Any later map-saving tool will destroy this again (X11)."
+"build_navigation: commit $leaf now."
+# The warning that stood here - "any later map-saving tool will destroy this
+# again (X11)" - was true until 2026-12-09 and is not any more.
+# run_editor_python.ps1 hashes every .umap around the script it runs and
+# rebuilds navigation for any map that was saved, so the tiles survive an
+# ordinary dressing run. This script still owns the boot proof, because it is
+# the only thing here that reads the tile count out of a running game.

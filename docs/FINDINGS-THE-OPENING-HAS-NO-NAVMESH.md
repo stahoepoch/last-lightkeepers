@@ -1,5 +1,40 @@
 # The opening's navmesh was never built, so the machine has never been able to take a step toward the boy
 
+> **FIXED AND PROVEN 2026-12-09. X11 is closed and the navmesh now survives
+> an ordinary map save.** The repair is at the single chokepoint every
+> map-saving script goes through, `Tools/run_editor_python.ps1`: it SHA-256
+> hashes every `.umap` under `Content/` before the Python script runs and again
+> after, and rebuilds navigation for any map whose bytes changed, before the
+> process returns. Eighteen tools did not have to be edited and the nineteenth
+> is covered too, because the check reads the files rather than the intent.
+>
+> Measured with `Tools/prove_navmesh_survives_a_save.py`, which loads the
+> opening and saves it having changed nothing - the purest form of the bug:
+> **6,977,033 bytes committed, 6,336,047 after the no-op save, 6,978,562 after
+> the rebuild.** Those 642 KB are the Recast tiles. Then the boot proof, which
+> is the only test that counts:
+>
+> ```
+> LLKSweeper_0 can reach the keeper: 11342 cm of path over 4851 cm straight
+>   (2.34x), 67.5 s at 168 cm/s.
+> ```
+>
+> **The old guard was worse than nothing and is gone.** It read this script's
+> source text for `EditorLoadingAndSavingUtils.save_map`; 79 tools matched, but
+> eighteen save through `save_loaded_asset` or `save_dirty_packages` and walked
+> past it - including `place_boswells_opening_grille.py`, which saves this very
+> map with `save_dirty_packages(True, True)`. And `-AllowUnsafeMapSave`, the
+> only way past the guard, did nothing but silence it, so the switch that let
+> the work proceed was the switch that destroyed the navmesh.
+>
+> **One number in this document is now out of date and deliberately kept.**
+> The 2026-11-21 reading was 7,145 cm of path over 2,758 cm straight at 2.59x,
+> 42.5 s. It is 11,342 over 4,851 at 2.34x, 67.5 s today. The store grew; the
+> walk is now 113 m and over a minute. Both readings are real and the change is
+> the dressing between them, not a different measurement.
+>
+> Everything below is the original finding, unedited.
+
 > **REOPENED the same hour, and the status below was wrong when it was
 > written.** The navigation build survived about three minutes. Codex wrote
 > `Tools/rehabilitate_boswells_emergency_lighting.py` at 15:49:11 and the map

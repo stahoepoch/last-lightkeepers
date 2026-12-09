@@ -185,8 +185,9 @@ Repeat with `Iris 1` and `Iris 2`. Then:
   face; keep that check.
 - **Tests stay green**: `node tests/light-authority.test.mjs` (159 checks) and
   `Tools/run_automation.ps1 -TestFilter LLK.Lantern`.
-- **`Tools/build_navigation.ps1` runs last** if any map-saving tool runs. This
-  job should save no map at all.
+- **This job should save no map at all.** If one is saved anyway,
+  `run_editor_python.ps1` rebuilds its navigation automatically from
+  2026-12-09 (X11 closed); before that date it had to be done by hand.
 
 ---
 

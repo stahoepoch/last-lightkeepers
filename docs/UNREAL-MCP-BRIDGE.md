@@ -118,5 +118,13 @@ and re-run, while a sequence of MCP calls cannot. Prefer the bridge for
 looking, measuring and iterating; prefer a tool for anything that should
 happen the same way twice.
 
-**`Tools/build_navigation.ps1` still runs last** after any map-saving work,
-through the bridge or otherwise, or the navmesh is destroyed.
+**`Tools/build_navigation.ps1` is no longer a thing you must remember.**
+Until 2026-12-09 it had to run last after any map-saving work or the navmesh
+was destroyed (X11). `run_editor_python.ps1` now rebuilds navigation for any
+map a script saved, so an ordinary tool run keeps its tiles.
+
+**The bridge is the exception, and it is the one case left.** Writing through
+MCP goes through the open editor, not through `run_editor_python.ps1`, so
+nothing hashes the maps around it. If you save a map through the bridge, run
+`Tools/build_navigation.ps1` yourself afterwards - or `-ProveOnly` to check
+whether you need to.
