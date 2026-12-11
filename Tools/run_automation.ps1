@@ -16,7 +16,7 @@ if ([string]::IsNullOrWhiteSpace($Project)) {
 $projectPath = (Resolve-Path $Project).Path
 $editor = Join-Path $EngineRoot "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 if (-not (Test-Path -LiteralPath $editor)) {
-    throw "UnrealEditor-Cmd.exe was not found at '$editor'. Pass -EngineRoot for the pinned UE 5.8.4 install."
+    throw "UnrealEditor-Cmd.exe was not found at '$editor'. That path came from engine_root.ps1; pass -EngineRoot to override it."
 }
 
 $report = Join-Path (Split-Path $projectPath) "Saved\Automation\Report"

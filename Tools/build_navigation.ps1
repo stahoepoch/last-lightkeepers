@@ -31,7 +31,9 @@ $EngineRoot = Resolve-LLKEngineRoot -Requested $EngineRoot
 #
 # Three things that document found the hard way and this script encodes:
 #
-# 1. **The resave commandlet cannot build an async-loaded map in UE 5.8.** It
+# 1. **The resave commandlet cannot build an async-loaded map in UE 5.8.**
+#    (Measured on 5.8.4. Re-prove this on 5.9 before trusting it; see
+#    docs/MIGRATION-5.9.md step 6.) It
 #    async-loads the map, which takes `ENavigationBuildLock::AsyncLoadLock`
 #    (0x20), and the lock only comes off through a core ticker the commandlet
 #    never pumps. The build silently refuses and the commandlet still exits 0.
