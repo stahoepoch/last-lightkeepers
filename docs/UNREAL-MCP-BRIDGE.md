@@ -15,8 +15,18 @@ already enabled in `LastLightkeepers.uproject`, along with `AllToolsets`:
 { "Name": "AllToolsets",         "Enabled": true }
 ```
 
-So there is nothing to install. The plugin mounts from
-`C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/ModelContextProtocol`.
+So there is nothing to install. The plugin mounts from the installed engine,
+at `Engine/Plugins/Experimental/ModelContextProtocol` - on 5.8.4 that is
+`C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/Experimental/ModelContextProtocol`.
+
+**It is an Experimental engine plugin, which matters for the 5.9 migration.**
+Unreal resolves plugins by name, so one that moves folders is fine and one that
+is renamed is not: `LastLightkeepers.uproject` would fail to resolve it and the
+editor would prompt about missing plugins on first open. A release whose
+headline is an AI assistant is exactly where an experimental protocol plugin
+gets absorbed or renamed, so `Tools/preflight_engine_upgrade.ps1` checks this
+plugin by name against a candidate engine before the project is ever opened
+with it. See `docs/MIGRATION-5.9.md`.
 
 ## Bringing it up
 
@@ -24,7 +34,10 @@ Start the editor with the console command on the launch line, so the server
 comes up without anybody typing into the editor:
 
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "C:\Users\chris\Documents\Last-Lightkeepers\LastLightkeepers.uproject" -ExecCmds="ModelContextProtocol.StartServer"
+# The engine path comes from the .uproject, so this line needs no editing
+# when the engine version changes (2026-12-11).
+. .\Tools\engine_root.ps1
+& (Join-Path (Resolve-LLKEngineRoot) 'Engine\Binaries\Win64\UnrealEditor.exe') "C:\Users\chris\Documents\Last-Lightkeepers\LastLightkeepers.uproject" -ExecCmds="ModelContextProtocol.StartServer"
 ```
 
 It is up when `Saved/Logs/LastLightkeepers.log` says:

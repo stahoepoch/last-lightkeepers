@@ -267,7 +267,11 @@ well", it still ends with Chris — that has not changed and must not.
    this item was stale for days while calling itself the project's only true
    blocker.** `UE_5.8` is installed at `C:\Program Files\Epic Games\UE_5.8`,
    confirmed against the launcher's own `LauncherInstalled.dat` rather than by
-   finding a folder. It had plainly been true for a while - the live editor
+   finding a folder. **Since 2026-12-11 no tool hardcodes that path.**
+   `Tools/engine_root.ps1` resolves the engine from `EngineAssociation` in
+   `LastLightkeepers.uproject` via the same manifest, so the version lives in
+   one place; see `docs/MIGRATION-5.9.md` for the 5.9 move Chris called on
+   2026-12-11. It had plainly been true for a while - the live editor
    reads behind `M1`, `M6` and check 1 could not have happened otherwise - so
    the item outlived its own evidence. **Worth keeping visible rather than
    deleting:** an open item that names itself the only blocker is the one most

@@ -4,7 +4,8 @@ param()
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = Join-Path $root 'LastLightkeepers.uproject'
-$editor = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+. (Join-Path $PSScriptRoot 'engine_root.ps1')
+$editor = Join-Path (Resolve-LLKEngineRoot) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $log = Join-Path $root 'Saved\Logs\LLK-InputValidation.log'
 
 if (-not (Test-Path -LiteralPath $editor)) {

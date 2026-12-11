@@ -25,7 +25,10 @@ param(
     [Parameter(Mandatory = $true)][string]$Map,
     [Parameter(Mandatory = $true)][hashtable]$Shots,
     [string]$Project = "C:\Users\chris\Documents\Last-Lightkeepers\LastLightkeepers.uproject",
-    [string]$Editor = "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe",
+    # Empty means "ask engine_root.ps1", which reads the .uproject. Resolved
+    # just below the param block, because a param default cannot call into a
+    # file that has not been dot-sourced yet.
+    [string]$Editor = "",
     [int]$TimeoutSeconds = 420,
     [string]$Extra = "",
     # Console commands run after the camera is placed and before the capture,
@@ -40,6 +43,11 @@ param(
     # player's eyes would have adapted to instead.
     [switch]$PlayExposure
 )
+
+. (Join-Path $PSScriptRoot 'engine_root.ps1')
+if ([string]::IsNullOrWhiteSpace($Editor)) {
+    $Editor = Join-Path (Resolve-LLKEngineRoot) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+}
 
 $ErrorActionPreference = "Stop"
 if (-not (Test-Path $Editor)) { throw "shoot_map: no editor at $Editor" }

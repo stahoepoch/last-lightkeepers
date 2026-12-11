@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
     [string]$Map = "/Game/LLK_Boswells_OpeningPass",
-    [string]$EngineRoot = "C:\Program Files\Epic Games\UE_5.8",
+    [string]$EngineRoot = "",
     [string]$Project = "",
     [int]$BootTimeoutSeconds = 300,
     [switch]$ProveOnly
 )
+
+. (Join-Path $PSScriptRoot 'engine_root.ps1')
+$EngineRoot = Resolve-LLKEngineRoot -Requested $EngineRoot
 
 # -ProveOnly skips the build and runs only the boot proof, which is the half
 # that actually answers the question. Added 2026-12-09, when the rebuild moved

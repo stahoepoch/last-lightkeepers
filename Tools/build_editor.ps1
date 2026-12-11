@@ -1,8 +1,11 @@
 [CmdletBinding()]
 param(
-    [string]$EngineRoot = "C:\Program Files\Epic Games\UE_5.8",
+    [string]$EngineRoot = "",
     [string]$Project = ""
 )
+
+. (Join-Path $PSScriptRoot 'engine_root.ps1')
+$EngineRoot = Resolve-LLKEngineRoot -Requested $EngineRoot
 
 $ErrorActionPreference = "Stop"
 if ([string]::IsNullOrWhiteSpace($Project)) {

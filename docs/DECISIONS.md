@@ -1053,3 +1053,36 @@ will want the reason and not only the table:
   still — so from this date a claim that closes on evidence is worth more than
   one that closes on reasoning, and the acceptance criteria that read "it plays
   well" still end with Chris, who is the only one who can press Play.
+
+## 108 — Migrate to Unreal Engine 5.9
+
+**LOCKED, Chris, 2026-12-11.**
+
+> "I want to migrate to 5.9 so whatever we need to do. It's gonna help us
+> immensely"
+
+Said after I recommended staying on 5.8 through the opening crossing. Chris
+reaffirmed, so the direction is 5.9 and this row is the decision, not the
+argument.
+
+- **No row pinned an engine version before this one.** The pin lived only in
+  `EngineAssociation` and in nine hardcoded tool paths, which is why it could
+  drift without any decision recording it. It is now in one place.
+- **Prepared on 2026-12-11, before 5.9 exists on the machine:**
+  `Tools/engine_root.ps1` resolves the engine from the `.uproject`, all nine
+  tools were rewired to it, and `Tools/preflight_engine_upgrade.ps1` inspects a
+  candidate engine without opening the project. `docs/MIGRATION-5.9.md` is the
+  runbook.
+- **Chris installs the engine.** I cannot, and the install must sit *alongside*
+  5.8, because the rollback is "use 5.8 again".
+- **The first open is a step, not an accident.** It resaves content across 406
+  LFS objects, and LFS does not return that space without a history rewrite.
+  The launcher's offer to convert on open is to be declined until the
+  pre-flight is clear.
+- **X11 has to be re-proven on 5.9, by bytes and then by boot.** The navmesh
+  fix overrides an engine property that is not an API contract, and its failure
+  shape is silent: the navigation build refuses and the commandlet still exits
+  0. A green exit code is not evidence here.
+- **Row 24 is untouched by this.** Unreal Canvas generates assets; "everything
+  we ship, we own" still governs, so no generated asset enters `Content/`
+  without a separate decision from Chris on provenance.

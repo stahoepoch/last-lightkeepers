@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Script,
-    [string]$EngineRoot = "C:\Program Files\Epic Games\UE_5.8",
+    [string]$EngineRoot = "",
     [string]$Project = "",
     [string]$LogPath = "",
     [switch]$AllowUnsafeMapSave
 )
+
+. (Join-Path $PSScriptRoot 'engine_root.ps1')
+$EngineRoot = Resolve-LLKEngineRoot -Requested $EngineRoot
 
 # Run a Python script against this project with no editor open, through
 # UnrealEditor-Cmd's pythonscript commandlet. This is how Content/ gets

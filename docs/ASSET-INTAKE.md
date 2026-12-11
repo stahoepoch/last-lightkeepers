@@ -18,7 +18,7 @@ is a staging area, not a shared authoring space.
 
 | Asset state | Route |
 | --- | --- |
-| Compatible with UE 5.8 | Add it through Epic Launcher to an intake project, inspect it, then migrate only the selected assets into `/Game/ThirdParty/<PackName>/`. A tiny, already-reviewed pack may be added directly to Last Lightkeepers only when its entire contents are intended to ship. |
+| Compatible with the project's engine (`EngineAssociation` in `LastLightkeepers.uproject`; 5.8.4 until the 5.9 move in `docs/MIGRATION-5.9.md`) | Add it through Epic Launcher to an intake project, inspect it, then migrate only the selected assets into `/Game/ThirdParty/<PackName>/`. A tiny, already-reviewed pack may be added directly to Last Lightkeepers only when its entire contents are intended to ship. |
 | Version-locked or sample-only | Add it to an **engine-matched intake project** outside this repository, open it there, then migrate selected assets and dependencies into Last Lightkeepers. |
 
 The project root `C:/Users/chris/Documents` is registered with Unreal so

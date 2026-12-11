@@ -13,9 +13,12 @@ param(
     # not a substitute for M1.9's eventual two-machine proof.
     [switch]$LocalLoopback,
 
-    [string]$EngineRoot = 'C:\Program Files\Epic Games\UE_5.8',
+    [string]$EngineRoot = "",
     [switch]$DryRun
 )
+
+. (Join-Path $PSScriptRoot 'engine_root.ps1')
+$EngineRoot = Resolve-LLKEngineRoot -Requested $EngineRoot
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
