@@ -203,6 +203,73 @@ powershell -NoProfile -File Tools/package_windows.ps1 -Configuration Development
 A cook reaches assets no other step loads, so this is where a conversion problem
 in an asset nothing opens finally surfaces.
 
+## What Epic's own notes say (read 2026-12-12)
+
+From the [5.9 release notes](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-5-9-release-notes)
+and the [release announcement](https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274).
+The notes are long and parts of them came back only as a summary rather than
+verbatim, so items marked *(unverified)* need checking on the page before being
+relied on. Nothing here replaces the pre-flight, which reads the installed
+engine rather than a web page.
+
+**Install the Engine Source module, or half the pre-flight goes blind.**
+Verbatim from the announcement: *"if you installed a version of 5.8 or 5.9 with
+a launcher version prior to 0.132.0, the install only included Core Components.
+New 5.9.0 installs get the normal defaults."* A new 5.9 install should be fine,
+but confirm it, because `preflight_engine_upgrade.ps1` reads
+`Engine/Source/Runtime/NavigationSystem/Public/NavigationSystem.h` and the
+resave commandlet headers out of the engine install. Without Engine Source those
+checks degrade to WARN — honestly, but they stop being evidence. The fix, from
+the announcement: the three dots beside the launch button → "Manage modules and
+plugins" → enable **"Engine Source"** and **"Templates & Feature Packs"**.
+
+**The toolchain already meets 5.9's floor, exactly.** 5.9 states a minimum of
+Visual Studio 2022 v17.14 and Windows SDK 10.0.22621.0. The 5.8 build on this
+machine on 2026-12-11 used MSVC 14.44.35207, which is VS 2022 17.14, and SDK
+10.0.28000.0. So the minimum is met with nothing to spare on the compiler;
+recommended is VS 2026. No action, but if step 4 produces toolchain errors
+rather than API errors, this is the first thing to look at.
+
+**Embedded Python goes 3.11 to 3.13.17**, and 3.11 is retired *(unverified)*.
+This project has 167 scripts in `Tools/*.py` that run inside the editor, so it
+is a real exposure. Checked on 2026-12-12: **none of them import any module
+removed in 3.12 or 3.13** (`distutils`, `imp`, `cgi`, `telnetlib`, `pipes` and
+the rest of that list), and none use the other version-sensitive patterns worth
+grepping for. That is a clean result, not a guarantee — a 3.13 behaviour change
+inside a module that still exists would not show up in an import grep.
+
+**The MCP plugin was not renamed**, as far as the notes say — they never name
+`ModelContextProtocol` at all, which is itself why the pre-flight checks the
+name against the install rather than trusting this. What did change:
+
+- Verbatim: *"Grouped the MCP server settings under a single 'MCP Server' category."*
+- Verbatim: *"Added a local stdio transport to the experimental MCP Client Toolset plugin"*, configured at Editor Preferences → Agentic Workflows → MCP Toolset Servers.
+- From the announcement: *"Unreal MCP (Experimental) now launches automatically with the editor and keeps agent sessions connected across restarts."*
+
+That last one may make the manual `-ExecCmds="ModelContextProtocol.StartServer"`
+launch line in `docs/UNREAL-MCP-BRIDGE.md` unnecessary, or change how the server
+comes up. Verify against a running editor rather than editing that doc on the
+strength of a forum post.
+
+**`AllToolsets` is not confirmed either way.** The notes add several new toolsets
+for Unreal MCP but never name this identifier, and one toolset was definitely
+renamed (`WidgetFinderToolset` became a subsystem) *(unverified)*. Since the
+project enables a plugin whose identifier is exactly `AllToolsets`, the
+pre-flight's by-name check is the thing that answers this, at step 2.
+
+**Nothing in the notes requires a content resave**, and no one-way conversion is
+described. That does not mean the first open resaves nothing — the editor
+upgrades assets on load regardless — it means Epic is not flagging a forced
+migration, so step 5's job is to measure the churn, not to expect a specific
+amount of it.
+
+**Worth watching, given this project's history:** *(unverified)* the notes
+appear to say `SavePackage`'s default error handler changed from `GError` to
+`GWarn`. If so, a save failure that used to be an error becomes a warning. Every
+expensive bug in this repository has been a silent failure that still exited 0,
+so if that change is real, the byte-delta checks in step 6 matter more on 5.9
+than they did on 5.8, not less.
+
 ## The two things to decide separately, not as part of this
 
 - **Unreal Canvas generates assets.** `DECISIONS.md` row 24 is LOCKED, Chris,
