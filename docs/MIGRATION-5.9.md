@@ -232,7 +232,9 @@ Each of these is uncovered by the others and has its own way of failing quietly:
 powershell -NoProfile -File Tools/validate_input_assets.ps1
 powershell -NoProfile -File Tools/import_unreal_data.ps1
 powershell -NoProfile -File Tools/run_automation.ps1
-powershell -NoProfile -File Tools/shoot_map.ps1 -Map /Game/LLK_Boswells_OpeningPass -Shots @{ wide = "..." }
+# NOTE: -Command, not -File. With -File every argument arrives as a string and
+# the -Shots hashtable dies in parameter binding before the script runs.
+powershell -NoProfile -Command "& '.\Tools\shoot_map.ps1' -Map '/Game/LLK_Boswells_OpeningPass' -Shots @{ wide = '1600 -2370 124 0 -162 0' } -Then 'llk.Power 1'"
 ```
 
 Then the 19 node suites, which do not touch the engine and so should be unchanged
