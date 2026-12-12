@@ -114,7 +114,28 @@ Record the navmesh baseline, which is the X11 witness:
 
 Rollback, if it comes to that, is: close the editor, `git reset --hard pre-5.9-migration`,
 `git clean -fd Content`, set `EngineAssociation` back to `5.8`, delete
-`Binaries/` `Intermediate/` `DerivedDataCache/`, rebuild. 5.8 must still be installed.
+`Binaries/` `Intermediate/` `DerivedDataCache/`, rebuild.
+
+**What actually happened on 2026-12-12, which changes this:** installing 5.9
+**removed 5.8** rather than installing alongside it. What is left at
+`C:\Program Files\Epic Games\UE_5.8` is an 11 MB husk — empty `Saved` and
+`Intermediate` trees, no binaries, no `Engine/Build/Build.version`, no source.
+The new engine went to `C:\Users\chris\Epic Games\UE_5.9`, and the launcher also
+stopped writing `LauncherInstalled.dat`.
+
+So the second leg of the rollback does not exist. The tag still restores the
+*project* to its 5.8 state exactly, but there is no 5.8 engine to open it with;
+recovering that is a fresh ~100 GB install from the launcher. Two consequences
+worth holding on to:
+
+- **Treat the content rollback as the one that works.** This is why step 5
+  insists the engine's resave churn goes in its own commit: a commit that
+  contains only the engine's rewrite can be reverted on its own even when the
+  engine cannot be downgraded.
+- **The husk is why `engine_root.ps1` tests for `UnrealEditor-Cmd.exe` and not
+  for the `Engine\Binaries\Win64` folder.** The folder survived the uninstall
+  empty, and the earlier check accepted it, so the resolver briefly returned a
+  deleted engine as valid. Fixed the same day.
 
 ### 4. Compile against 5.9 before opening anything
 
