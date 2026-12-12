@@ -6,7 +6,9 @@ Every step below ran. What it cost, measured rather than estimated:
 
 | Question asked before the move | Answer |
 |---|---|
-| C++ API breakage | **None.** Clean build on 5.8's include order, then clean again on 5.9's: zero errors, zero warnings both times. `Source/*.Target.cs` is byte-identical to its 5.8 state. |
+| C++ API breakage | **None.** Clean build on 5.8's include order, then clean again on 5.9's: zero errors, zero warnings both times. |
+| Build settings | **One real break, found only by packaging.** `BuildSettingsVersion.V7` cannot package on 5.9 - the Game target's `IncludeTestsFolder = true` now differs from the prebuilt `UnrealGame` it shares an environment with. Moved both targets to **V8**. The 47 test translation units still compile and all 56 tests still pass. |
+| Packaging | **Succeeds on V8.** 713 packages cooked, 0 errors, 5 pre-existing warnings, 1.2 GB Development build. |
 | Content resave churn across 406 LFS objects | **Did not happen.** Exactly one `.umap` changed, and only because step 6 deliberately saved it. Two headless project loads and a booted game resaved nothing else. |
 | Does the X11 navmesh fix survive | **Yes, proven twice.** Rebuild delta 642,515 bytes, the same figure as 5.8. The booted game answers `11342 cm of path over 4851 cm straight (2.34x), 67.5 s at 168 cm/s` — identical to the 2026-12-09 proof, to the digit. |
 | `ModelContextProtocol` and `AllToolsets` renamed? | **No.** Both resolve by name in the install AND load in a running editor. |
@@ -14,11 +16,20 @@ Every step below ran. What it cost, measured rather than estimated:
 | Toolchain | Already met 5.9's floor exactly: MSVC 14.44.35207 is VS 2022 17.14, the stated minimum. |
 | Tests | 19/19 node suites, 56/56 automation tests `Result={Success}`, input-asset contract passed, data importer wrote 7 DataTables and 4 DataAssets. |
 
-**What it actually cost was two surprises, neither of them in the engine's code:**
-the launcher **removed 5.8** instead of installing alongside it, so the rollback
-engine is gone; and `print()` from an editor Python script no longer reaches
-stdout, which quietly breaks this folder's documented way of reading a
-commandlet. Both are written up below and in the commits.
+**What it actually cost was three surprises, only one of them in the engine's
+code:** `BuildSettingsVersion.V7` cannot package on 5.9; the launcher **removed
+5.8** instead of installing alongside it, so the rollback engine is gone; and
+`print()` from an editor Python script no longer reaches stdout, which quietly
+breaks this folder's documented way of reading a commandlet. All three are
+written up below and in the commits.
+
+**The step ordering earned itself.** Packaging is last in this runbook because a
+cook reaches what nothing else loads, and that is exactly what happened: two
+genuinely clean editor builds could not see the V7 problem, because
+`build_editor.ps1` builds only the Editor target and the Editor target does not
+share a build environment with the engine's prebuilt `UnrealGame`. Had packaging
+not been a required step, this would have surfaced on whichever day someone next
+tried to ship a build.
 
 The original status line, for the record: *prepared, not started, 2026-12-11.*
 
