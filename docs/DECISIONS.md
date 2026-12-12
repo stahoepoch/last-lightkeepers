@@ -1086,3 +1086,23 @@ argument.
 - **Row 24 is untouched by this.** Unreal Canvas generates assets; "everything
   we ship, we own" still governs, so no generated asset enters `Content/`
   without a separate decision from Chris on provenance.
+
+**Done the next day, 2026-12-12.** The project runs on 5.9.0 (CL 61469031). The
+C++ needed no changes at all and the feared content churn never happened -
+exactly one map changed, because a test deliberately saved it. X11 re-proved
+with the same path numbers to the digit. Full measurements in
+`docs/MIGRATION-5.9.md`.
+
+Two things the plan got wrong, worth keeping because both were assumptions
+stated as facts:
+
+- The runbook said to install 5.9 **alongside** 5.8 and that rollback needs 5.8
+  present. The launcher **replaced** 5.8. There is now no engine to roll back
+  to, only the project-level tag, so the content rollback is the one that
+  works. An unverified rollback is not a rollback.
+- I recommended staying on 5.8 and gave the LFS resave cost as the main reason.
+  That cost did not materialise. The reasoning was sound on the evidence then
+  available - an engine upgrade usually does resave content - but the number I
+  warned about was 0, and the two real costs came from somewhere else entirely:
+  the launcher removing 5.8, and Python's stdout no longer reaching the
+  process. Chris's call was the right one.

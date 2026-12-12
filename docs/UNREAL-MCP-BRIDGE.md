@@ -16,8 +16,23 @@ already enabled in `LastLightkeepers.uproject`, along with `AllToolsets`:
 ```
 
 So there is nothing to install. The plugin mounts from the installed engine,
-at `Engine/Plugins/Experimental/ModelContextProtocol` - on 5.8.4 that is
-`C:/Program Files/Epic Games/UE_5.8/Engine/Plugins/Experimental/ModelContextProtocol`.
+at `Engine/Plugins/Experimental/ModelContextProtocol` - on 5.9.0 that is
+`C:/Users/chris/Epic Games/UE_5.9/Engine/Plugins/Experimental/ModelContextProtocol`.
+
+**It survived the 5.9 migration**, verified 2026-12-12 two ways:
+`Tools/preflight_engine_upgrade.ps1` found it by name in the install, and
+`Tools/probe_engine.py` confirmed it actually LOADED in a running editor, which
+is the stronger claim. 5.9's release notes never mention the plugin either way,
+which is why both checks read the engine rather than the changelog.
+
+What 5.9 did change, per those notes: MCP server settings are grouped under a
+single "MCP Server" category, and a local stdio transport was added to the MCP
+Client Toolset plugin under Editor Preferences > Agentic Workflows > MCP Toolset
+Servers. The release announcement also says Unreal MCP now launches
+automatically with the editor and keeps agent sessions connected across
+restarts - if that holds, the manual launch line below is unnecessary, but it
+has NOT been re-tested against a running editor yet, so the line stays until it
+is.
 
 **It is an Experimental engine plugin, which matters for the 5.9 migration.**
 Unreal resolves plugins by name, so one that moves folders is fine and one that

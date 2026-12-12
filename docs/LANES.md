@@ -265,13 +265,20 @@ well", it still ends with Chris — that has not changed and must not.
    Steamworks dashboard.
 2. ~~**Unreal Engine is not installed on this machine.**~~ **RESOLVED, and
    this item was stale for days while calling itself the project's only true
-   blocker.** `UE_5.8` is installed at `C:\Program Files\Epic Games\UE_5.8`,
-   confirmed against the launcher's own `LauncherInstalled.dat` rather than by
-   finding a folder. **Since 2026-12-11 no tool hardcodes that path.**
-   `Tools/engine_root.ps1` resolves the engine from `EngineAssociation` in
-   `LastLightkeepers.uproject` via the same manifest, so the version lives in
-   one place; see `docs/MIGRATION-5.9.md` for the 5.9 move Chris called on
-   2026-12-11. It had plainly been true for a while - the live editor
+   blocker.** **The engine is now UE 5.9.0**, installed at
+   `C:\Users\chris\Epic Games\UE_5.9` (migrated 2026-12-12, `DECISIONS.md`
+   row 108, runbook in `docs/MIGRATION-5.9.md`). **5.8 is gone** - installing
+   5.9 replaced it rather than sitting alongside it, leaving an 11 MB husk at
+   the old `C:\Program Files\Epic Games\UE_5.8` with no binaries in it, so
+   there is no engine to roll back to. The launcher also stopped writing
+   `LauncherInstalled.dat` and moved its default install location out of
+   Program Files.
+
+   **No tool hardcodes any of that.** `Tools/engine_root.ps1` resolves the
+   engine from `EngineAssociation` in `LastLightkeepers.uproject` - via the
+   registry key the launcher writes and Unreal itself reads, then the old
+   manifest, then the conventional paths - so the version lives in one place
+   and changing that one line moved the whole toolchain. It had plainly been true for a while - the live editor
    reads behind `M1`, `M6` and check 1 could not have happened otherwise - so
    the item outlived its own evidence. **Worth keeping visible rather than
    deleting:** an open item that names itself the only blocker is the one most

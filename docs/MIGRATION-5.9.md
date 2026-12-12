@@ -1,6 +1,26 @@
 # Migrating Last Lightkeepers from UE 5.8.4 to UE 5.9
 
-**Status: prepared, not started. 2026-12-11.**
+**Status: DONE, 2026-12-12. The project runs on UE 5.9.0 (CL 61469031).**
+
+Every step below ran. What it cost, measured rather than estimated:
+
+| Question asked before the move | Answer |
+|---|---|
+| C++ API breakage | **None.** Clean build on 5.8's include order, then clean again on 5.9's: zero errors, zero warnings both times. `Source/*.Target.cs` is byte-identical to its 5.8 state. |
+| Content resave churn across 406 LFS objects | **Did not happen.** Exactly one `.umap` changed, and only because step 6 deliberately saved it. Two headless project loads and a booted game resaved nothing else. |
+| Does the X11 navmesh fix survive | **Yes, proven twice.** Rebuild delta 642,515 bytes, the same figure as 5.8. The booted game answers `11342 cm of path over 4851 cm straight (2.34x), 67.5 s at 168 cm/s` — identical to the 2026-12-09 proof, to the digit. |
+| `ModelContextProtocol` and `AllToolsets` renamed? | **No.** Both resolve by name in the install AND load in a running editor. |
+| Python 3.11 → 3.13.17 | Fine. None of the 167 `Tools/*.py` imports anything removed in 3.12 or 3.13. |
+| Toolchain | Already met 5.9's floor exactly: MSVC 14.44.35207 is VS 2022 17.14, the stated minimum. |
+| Tests | 19/19 node suites, 56/56 automation tests `Result={Success}`, input-asset contract passed, data importer wrote 7 DataTables and 4 DataAssets. |
+
+**What it actually cost was two surprises, neither of them in the engine's code:**
+the launcher **removed 5.8** instead of installing alongside it, so the rollback
+engine is gone; and `print()` from an editor Python script no longer reaches
+stdout, which quietly breaks this folder's documented way of reading a
+commandlet. Both are written up below and in the commits.
+
+The original status line, for the record: *prepared, not started, 2026-12-11.*
 
 Chris decided on 2026-12-11 to move to 5.9 (`DECISIONS.md` row 108). This is the
 runbook. Everything in the "Prepared already" section below is done and pushed;
