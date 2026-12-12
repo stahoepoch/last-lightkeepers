@@ -25,6 +25,18 @@ $EngineRoot = Resolve-LLKEngineRoot -Requested $EngineRoot
 #    `Saved/Logs/LastLightkeepers.log`. A run piped to a file printed
 #    nothing about what it had done while the work was happening fine. The
 #    scripts here print to stdout as well for that reason; read both.
+#
+#    **UPDATE 2026-12-12, UE 5.9: printing as well no longer helps.** Python's
+#    own stdout is now captured into the UE log too, so a script that does
+#    both writes every line to the log TWICE and still puts nothing on
+#    stdout. Measured with Tools/probe_engine.py: 22 lines, each logged
+#    twice, zero on stdout - while Display-level engine lines (LogConfig,
+#    LogTextureFormatASTC) did reach stdout, so a run looks like it is
+#    talking to you while saying nothing about what the script did. New
+#    scripts should call `unreal.log` only and the reader should go to
+#    `Saved/Logs/LastLightkeepers.log`. Tools that need a parseable result
+#    should pass `-abslog` and read that FILE, which is what
+#    build_navigation.ps1 does and why its boot proof was unaffected.
 # 2. The exit code is better than trap 1 would predict but still not the
 #    answer. A Python exception did surface as 255 rather than 0 - so a
 #    non-zero code is real - but a script that loads the wrong map, refuses
