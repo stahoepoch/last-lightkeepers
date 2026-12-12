@@ -23,10 +23,18 @@
 #   1. -EngineRoot passed on the command line. An explicit argument always wins,
 #      so a one-off run against another engine needs no file edits.
 #   2. $env:LLK_ENGINE_ROOT. For a machine whose install is somewhere unusual.
-#   3. The .uproject's EngineAssociation, looked up in the Epic launcher manifest
-#      (LauncherInstalled.dat) to get the real install location, which is not
-#      always under C:\Program Files.
-#   4. The conventional path for that version, as a last resort.
+#   3. The .uproject's EngineAssociation, looked up in:
+#        a. the registry key the launcher writes and Unreal itself consults;
+#        b. the Epic launcher manifest (LauncherInstalled.dat), for older
+#           launchers that still write one;
+#        c. the conventional install paths, newest convention first.
+#
+# Updated 2026-12-12, during the 5.9 install, because (b) and the old single
+# conventional path BOTH missed: the new launcher no longer writes
+# LauncherInstalled.dat at all, and it installed 5.9 under the user profile
+# rather than Program Files. The resolver threw and listed what it tried instead
+# of quietly finding some other engine, which is the behaviour this file exists
+# for, but it had to learn where the launcher now puts things.
 #
 # It never guesses past that. If nothing resolves to a directory holding
 # Engine\Binaries\Win64, it throws and lists every path it tried. A wrong engine
@@ -96,11 +104,77 @@ function Get-LLKInstalledEngineRoot {
     return $null
 }
 
+function Get-LLKRegisteredEngineRoot {
+    <#
+        Reads the install location out of the registry key the Epic launcher
+        writes and that Unreal itself consults to resolve EngineAssociation.
+
+        Added 2026-12-12, when installing 5.9 showed the launcher manifest this
+        file used to rely on is no longer written at all: the NEW Epic launcher
+        deleted C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat,
+        and installed 5.9 to C:\Users\<user>\Epic Games\UE_5.9 rather than under
+        Program Files. Both of the old lookups missed, which is why this is now
+        the first file-system source tried.
+    #>
+    param([Parameter(Mandatory)][string]$Version)
+
+    foreach ($key in @(
+        'HKCU:\SOFTWARE\Epic Games\Unreal Engine\Builds',
+        'HKLM:\SOFTWARE\EpicGames\Unreal Engine\' + $Version,
+        'HKLM:\SOFTWARE\Epic Games\Unreal Engine\Builds'
+    )) {
+        if (-not (Test-Path -LiteralPath $key)) { continue }
+        $props = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
+        if (-not $props) { continue }
+
+        # The Builds key stores one value per version, named for the version.
+        if ($props.PSObject.Properties.Name -contains $Version) {
+            $candidate = $props.$Version
+            if (-not [string]::IsNullOrWhiteSpace($candidate)) { return $candidate }
+        }
+        # The per-version HKLM key stores it as InstalledDirectory instead.
+        if ($props.PSObject.Properties.Name -contains 'InstalledDirectory') {
+            $candidate = $props.InstalledDirectory
+            if (-not [string]::IsNullOrWhiteSpace($candidate)) { return $candidate }
+        }
+    }
+    return $null
+}
+
+function Get-LLKConventionalEngineRoots {
+    <#
+        The places an engine is normally installed, newest convention first.
+        The launcher moved its default from Program Files to the user profile
+        between 5.8 and 5.9, so both have to be tried and neither can be assumed.
+    #>
+    param([Parameter(Mandatory)][string]$Version)
+
+    @(
+        (Join-Path $env:USERPROFILE     "Epic Games\UE_$Version")
+        (Join-Path ${env:ProgramFiles}  "Epic Games\UE_$Version")
+        (Join-Path "C:\"                "Epic Games\UE_$Version")
+    )
+}
+
 function Test-LLKEngineRoot {
-    <# True when the path looks like a real Unreal install, not just a directory. #>
+    <#
+        True when the path holds a usable engine.
+
+        This tests for the EXECUTABLE, not the folder. It used to accept any
+        path with an Engine\Binaries\Win64 directory, and on 2026-12-12 that
+        was proven too weak: uninstalling 5.8 left an 11 MB husk at
+        C:\Program Files\Epic Games\UE_5.8 containing nothing but empty Saved
+        and Intermediate trees - including Engine\Binaries\Win64 itself, with
+        no binaries in it. The old test passed on that husk and the resolver
+        happily returned a deleted engine.
+
+        The lesson is the project's own: test the artefact, not the shape
+        around it. UnrealEditor-Cmd.exe is what nine of these tools actually
+        invoke, so its presence is the question worth asking.
+    #>
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
-    return (Test-Path -LiteralPath (Join-Path $Path 'Engine\Binaries\Win64'))
+    return (Test-Path -LiteralPath (Join-Path $Path 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'))
 }
 
 function Resolve-LLKEngineRoot {
@@ -145,6 +219,18 @@ function Resolve-LLKEngineRoot {
 
     $version = Get-LLKEngineAssociation -ProjectPath $ProjectPath
     if (-not [string]::IsNullOrWhiteSpace($version)) {
+
+        $registered = Get-LLKRegisteredEngineRoot -Version $version
+        if (-not [string]::IsNullOrWhiteSpace($registered)) {
+            if (Test-LLKEngineRoot $registered) {
+                if (-not $Quiet) { Write-Host "engine: $registered (UE $version, from the registry)" }
+                return $registered
+            }
+            $tried.Add("$registered (registry entry for UE $version, no Engine\Binaries\Win64)")
+        } else {
+            $tried.Add("no registry entry for UE $version")
+        }
+
         $installed = Get-LLKInstalledEngineRoot -Version $version
         if (-not [string]::IsNullOrWhiteSpace($installed)) {
             if (Test-LLKEngineRoot $installed) {
@@ -153,15 +239,16 @@ function Resolve-LLKEngineRoot {
             }
             $tried.Add("$installed (launcher manifest for UE $version, no Engine\Binaries\Win64)")
         } else {
-            $tried.Add("launcher manifest has no UE_$version entry")
+            $tried.Add("launcher manifest absent or has no UE_$version entry")
         }
 
-        $conventional = Join-Path ${env:ProgramFiles} "Epic Games\UE_$version"
-        if (Test-LLKEngineRoot $conventional) {
-            if (-not $Quiet) { Write-Host "engine: $conventional (UE $version, conventional path)" }
-            return $conventional
+        foreach ($conventional in (Get-LLKConventionalEngineRoots -Version $version)) {
+            if (Test-LLKEngineRoot $conventional) {
+                if (-not $Quiet) { Write-Host "engine: $conventional (UE $version, conventional path)" }
+                return $conventional
+            }
+            $tried.Add("$conventional (conventional path for UE $version)")
         }
-        $tried.Add("$conventional (conventional path for UE $version)")
     } else {
         $tried.Add("$ProjectPath gave no usable EngineAssociation")
     }
